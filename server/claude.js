@@ -15,7 +15,7 @@ const SAY = {
 
 export class JobError extends Error {
   constructor(kind, detail, until = null) {
-    super(SAY[kind] ?? `Claude stopped with an error: ${detail}`);
+    super(kind === 'page' ? `The page still had a problem after one repair, so the last good version is still there. The problem: ${detail}` : SAY[kind] ?? `Claude stopped with an error: ${detail}`);
     Object.assign(this, { kind, detail, until });
   }
 }

@@ -73,7 +73,7 @@ drafts     [{ id, topicId, title, line, text, film, why, check: [], state: 'wait
 ideas      [{ id, title, purpose, steps: [{title, done, note}], state: 'list'|'current'|'paused'|'review'|'kept'|'thrown'|'suggested',
               tryNote, version, from, createdAt, decidedAt }]
 jobs       [{ id, agent, kind: 'routine'|'task'|'change'|'answer', title, text, ref, state: 'waiting'|'running'|'done'|'stuck'|'skipped',
-              tries, notBefore, createdAt, startedAt, endedAt, error, tokens, result }]
+              tries, notBefore, createdAt, startedAt, endedAt, error, subject, tokens, result }]
 questions  [{ id, agent, ref, text, answer, at }]
 answers    [{ id, agent, jobId, title, text, read, at }]
 reports    [{ id, day, needs: [], done: [], stuck: [], tonight: [], tokens, summary, opened, at }]

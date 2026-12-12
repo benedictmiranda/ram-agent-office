@@ -55,3 +55,11 @@ test('ids are never repeated', () => {
   assert.equal(ids.size, 2000);
   assert.match([...ids][0], /^job-[a-z0-9-]+$/);
 });
+
+test('the fact sheet is a plain file the owner can open, and saving it tells listeners', () => {
+  const dir = tempDir(), store = openStore(dir, seed); let told = 0; store.onChange(() => { told++; });
+  assert.equal(store.facts(), '');
+  store.saveFacts('# RAM e-Solutions\nTalavera ₱');
+  assert.equal(store.facts(), '# RAM e-Solutions\nTalavera ₱'); assert.equal(told, 1);
+  assert.equal(readFileSync(path.join(dir, 'facts.md'), 'utf8'), '# RAM e-Solutions\nTalavera ₱');
+});

@@ -26,6 +26,7 @@ function read(file) {
 export function openStore(dir, seed = () => ({})) {
   mkdirSync(dir, { recursive: true });
   const start = seed(), data = {}, written = {}, listeners = new Set();
+  const factsFile = path.join(dir, 'facts.md');
   const fileOf = (name) => path.join(dir, name + '.json');
 
   function save(name, text) {
@@ -55,6 +56,14 @@ export function openStore(dir, seed = () => ({})) {
       }
       if (changed) for (const tell of listeners) tell();
       return result;
+    },
+    /** The fact sheet, a plain text file the owner can also open themselves. */
+    facts() { return existsSync(factsFile) ? readFileSync(factsFile, 'utf8') : ''; },
+    saveFacts(text) {
+      writeFileSync(factsFile + '.tmp', text);
+      if (existsSync(factsFile)) copyFileSync(factsFile, factsFile + '.bak');
+      renameSync(factsFile + '.tmp', factsFile);
+      for (const tell of listeners) tell();
     },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
