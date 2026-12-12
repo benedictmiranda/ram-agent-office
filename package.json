@@ -1,0 +1,12 @@
+{
+  "name": "ram-agent-office",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Three Claude agents working for RAM e-Solutions, in a 3D model of the real workplace. Runs only on the owner's laptop.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server/main.js",
+    "test": "node --test --test-reporter=dot \"test/*.test.js\""
+  }
+}
