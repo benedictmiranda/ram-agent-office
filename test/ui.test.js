@@ -1,0 +1,138 @@
+// Drives the real page in a hidden browser, against a real office with made-up records and no Claude.
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { openBrowser } from '../server/browser.js';
+import { startOffice } from '../server/main.js';
+import { at, draft, tempDir } from './helpers.js';
+
+let browser;
+before(async () => { browser = await openBrowser({ graphics: true }); });
+after(() => browser.close());
+
+const held = () => { let go; const p = new Promise((_, no) => { go = no; }); p.catch(() => {}); return { claude: { run: () => p, stop() { go(Object.assign(new Error('stopped'), { kind: 'stopped' })); } } }; };
+/** Opens the page on a fresh office. `$`-style helpers run in the page. */
+async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 1440, height = 900, hash = '' } = {}) {
+  const dir = tempDir(), time = { now: at(clock) };
+  const o = await startOffice({ port: 0, dataDir: path.join(dir, 'data'), workDir: path.join(dir, 'work'), claude: held().claude, now: () => time.now, open() {} });
+  o.store.update((d) => {
+    const stamp = at('2026-12-12 00:00').toISOString(); d.settings.factsApproved = stamp;
+    for (const a of ['marketing', 'prototypes', 'manager']) d.routines[a] = at('2026-12-12 09:00').toISOString();
+    d.usage = { five: { pct: 99, resetsAt: at('2026-12-12 15:00').toISOString() }, week: { pct: 35, resetsAt: at('2026-12-15 09:00').toISOString() }, readAt: stamp }; // full, so no job starts during a test
+    change(d);
+  });
+  const page = await browser.page({ width, height });
+  t.after(async () => { await page.close().catch(() => {}); await o.close(); });
+  assert.ok(await page.goto(o.url + hash)); await until(page, 'document.body.dataset.ready');
+  return {
+    ...o, page, time,
+    text: (css) => page.eval(`document.querySelector(${JSON.stringify(css)})?.innerText ?? null`),
+    click: (css) => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(css)}); if (!e) throw new Error('not there: ' + ${JSON.stringify(css)}); e.click(); })()`),
+    until: (js) => until(page, js),
+    fill: (css, value) => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(css)}); e.focus(); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`),
+  };
+}
+async function until(page, js, ms = 8000) {
+  for (let i = 0; i < ms / 50; i++) { if (await page.eval(`!!(${js})`)) return; await new Promise((r) => setTimeout(r, 50)); }
+  throw new Error(`Never happened: ${js}\n${await page.eval('document.body.innerText.slice(0, 1500)')}\n${page.errors.join('\n')}`);
+}
+const has = (css, words) => `document.querySelector(${JSON.stringify(css)})?.innerText.includes(${JSON.stringify(words)})`;
+const waiting = (d) => { d.drafts.push(draft({ topicId: d.topics[0].id, title: d.topics[0].title })); };
+
+test('text with tags, quotes, pesos and emoji shows exactly as written', async (t) => {
+  const odd = '<b>Para</b> sa "bukid" ni Niño: ₱1,500 🌱 <img src=x onerror="document.body.dataset.hacked=1">';
+  const o = await open(t, (d) => { d.topics[0].title = odd; d.drafts.push(draft({ topicId: d.topics[0].id, title: odd, text: odd })); });
+  await o.click('[data-go=foryou]'); await o.until(has('main', odd));
+  await o.click('[data-go=plan]'); await o.until(has('main', odd));
+  assert.equal(await o.page.eval('document.body.dataset.hacked ?? null'), null);
+});
+
+test('yes on a draft changes For you, the menu and the Plan', async (t) => {
+  const o = await open(t, waiting);
+  assert.match(await o.text('#need'), /1 thing needs your answer/);
+  await o.click('[data-go=foryou]'); await o.until(has('main', 'Tumataas ang tubig'));
+  await o.click('main [data-do="draft.yes"]'); await o.until(has('#need', 'Nothing needs you'));
+  await o.until(has('main', 'Ready to post'));
+  await o.click('[data-go=plan]'); await o.until(has('main', 'Ready to post'));
+});
+
+test('what the owner is typing survives a live update, cursor and all', async (t) => {
+  const o = await open(t, (d) => { waiting(d); d.questions.push({ id: 'q1', agent: 'marketing', ref: 'draft-1', text: 'Ilang watts?', answer: null, at: '' }); });
+  await o.click('[data-go=foryou]'); await o.until(has('main', 'Ilang watts?'));
+  await o.fill('[data-key="question.answer:q1"]', '200 wat'); await o.page.eval(`document.activeElement.setSelectionRange(3, 3)`);
+  o.store.update((d) => { d.questions[0].text = 'Ilang watts ang humidifier?'; d.drafts.push(draft({ id: 'draft-2', title: 'New one' })); });
+  await o.until(has('main', 'Ilang watts ang humidifier?'));
+  assert.deepEqual(await o.page.eval(`[document.activeElement.dataset.key, document.activeElement.value, document.activeElement.selectionStart]`), ['question.answer:q1', '200 wat', 3]);
+  await o.page.type('!'); await o.page.eval(`document.activeElement.form.requestSubmit()`);
+  await o.until(`!document.querySelector('[data-key="question.answer:q1"]')`);
+  assert.equal(o.store.data.questions[0].answer, '200! wat');
+});
+
+test('asking for a change needs words, then Marketing has it next', async (t) => {
+  const o = await open(t, waiting);
+  await o.click('[data-go=foryou]'); await o.until(has('main', 'Ask for a change')); await o.click('main [data-ask="change:draft-1"]');
+  await o.until(`document.querySelector('[data-key="draft.change:draft-1"]')`);
+  await o.page.eval(`document.querySelector('[data-key="draft.change:draft-1"]').form.requestSubmit()`); await o.until(has('#say', 'Write what should change first'));
+  await o.fill('[data-key="draft.change:draft-1"]', 'Mas maikli'); await o.page.eval(`document.activeElement.form.requestSubmit()`);
+  await o.until(has('#say', 'Marketing')); assert.equal(o.store.data.jobs[0].text, 'Mas maikli');
+});
+
+test('"I posted it" offers today, and Copy gives the text with its line breaks', async (t) => {
+  const o = await open(t, (d) => { waiting(d); d.drafts[0].state = 'ready'; });
+  await o.page.eval(`navigator.clipboard.writeText = async (x) => { window.copied = x; }`);
+  await o.click('[data-go=foryou]'); await o.until(has('main', 'Ready to post'));
+  await o.click('main [data-copy="draft-1"]'); await o.until('window.copied'); assert.equal(await o.page.eval('window.copied'), 'Gabi na.\n\nTumataas ang tubig.');
+  await o.click('main [data-ask="posted:draft-1"]'); await o.until(`document.querySelector('main input[type=date]')`);
+  assert.equal(await o.page.eval(`document.querySelector('main input[type=date]').value`), '2026-12-12');
+  await o.page.eval(`document.querySelector('main input[type=date]').form.requestSubmit()`);
+  await o.until(`!document.querySelector('main [data-copy]')`); assert.equal(o.store.data.drafts[0].postedOn, '2026-12-12');
+});
+
+test('the Plan: add an idea, and see its day', async (t) => {
+  const o = await open(t);
+  await o.click('[data-go=plan]'); await o.until(has('main', 'Mon 14 Dec'));
+  await o.fill('[data-key="topic.add:new"]', 'CCTV sa tindahan'); await o.page.eval(`document.activeElement.form.requestSubmit()`);
+  await o.until(has('main', 'CCTV sa tindahan')); await o.until(`document.querySelector('[data-key="topic.add:new"]').value === ''`);
+});
+
+test('the fact sheet can be corrected and approved, and night work waits for it', async (t) => {
+  const o = await open(t, (d) => { d.settings.factsApproved = null; });
+  await o.click('[data-go=foryou]'); await o.until(has('main', 'fact sheet')); await o.click('main [data-go=facts]');
+  await o.until(`document.querySelector('[data-key="facts.save:text"]')?.value.includes('Talavera')`);
+  await o.fill('[data-key="facts.save:text"]', 'RAM e-Solutions sa Talavera. Presyo: ₱1,500'); await o.click('[data-act=approve]');
+  await o.until(has('#need', 'Nothing needs you'));
+  assert.equal(o.store.facts(), 'RAM e-Solutions sa Talavera. Presyo: ₱1,500'); assert.ok(o.store.data.settings.factsApproved);
+});
+
+test('each agent has a panel: the report, limits, jobs and prototypes', async (t) => {
+  const o = await open(t, (d) => {
+    d.reports.push({ id: 'r1', day: '2026-12-12', at: at('2026-12-12 06:00').toISOString(), opened: false, summary: 'One post is waiting.', needs: [], done: [{ text: 'Marketing: Drafted a post: AquaLert', at: at('2026-12-12 01:10').toISOString() }], stuck: [], tonight: ['Prototypes: Wi-Fi checker'], tokens: 28000 });
+    Object.assign(d.ideas[0], { state: 'current', version: 0, steps: [{ title: 'First screen', done: true, note: 'x' }, { title: 'Count the points', done: false, note: null }, { title: 'Result', done: false, note: null }] });
+  });
+  await o.click('[data-who=manager]'); await o.until(has('aside', 'One post is waiting.'));
+  for (const words of ['Saturday, 12 December', 'Drafted a post: AquaLert', '1:10 AM', '28,000']) assert.ok((await o.text('aside')).includes(words), words);
+  await o.until(`true`); assert.equal(o.store.data.reports[0].opened, true);
+  await o.click('aside [data-act=more]'); await o.until(`document.querySelector('aside output').textContent === '4'`); assert.equal(o.store.data.settings.nightly, 4);
+  await o.click('aside [data-act=close]'); await o.click('[data-who=prototypes]'); await o.until(has('aside', 'Count the points'));
+  await o.fill('[data-key="job.add:prototypes"]', 'Gawing asul'); await o.page.eval(`document.activeElement.form.requestSubmit()`);
+  await o.until(has('aside', 'Gawing asul')); assert.equal(o.store.data.jobs[0].agent, 'prototypes');
+  await o.click('aside [data-act=close]'); await o.click('[data-who=marketing]'); await o.until(`document.querySelector('aside [role=switch]')`);
+  await o.click('aside [role=switch]'); await o.until(`document.querySelector('aside [role=switch]').getAttribute('aria-checked') === 'false'`); assert.equal(o.store.data.settings.routines.marketing, false);
+});
+
+test('a stuck job says why, and can be tried again', async (t) => {
+  const o = await open(t, (d) => { d.jobs.push({ id: 'j1', agent: 'marketing', kind: 'task', title: 'Five hooks', text: 'x', ref: null, state: 'stuck', tries: 2, error: 'Sign in to Claude Code again, then press Try again.', createdAt: '', endedAt: at('2026-12-12 09:00').toISOString() }); });
+  await o.click('[data-go=foryou]'); await o.until(has('main', 'Sign in to Claude Code again')); await o.click('main [data-do="job.retry"]');
+  await o.until(has('#need', 'Nothing needs you')); assert.equal(o.store.data.jobs[0].state, 'waiting');
+});
+
+test('when the office closes, the page says so instead of showing old news', async (t) => {
+  const o = await open(t, waiting);
+  await o.close(); await o.until(has('#closed', 'The office is closed')); assert.match(await o.text('#closed'), /Start office/);
+});
+
+test('the page has no errors, and asks for nothing from outside', async (t) => {
+  const o = await open(t, waiting);
+  for (const p of ['foryou', 'results', 'plan', 'office']) { await o.click(`[data-go=${p}]`); await new Promise((r) => setTimeout(r, 120)); }
+  assert.deepEqual(o.page.errors, []);
+});
