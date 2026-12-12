@@ -1,0 +1,5 @@
+data/
+work/
+.superpowers/
+node_modules/
+*.log
