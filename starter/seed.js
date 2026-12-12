@@ -17,10 +17,11 @@ export const seed = () => ({
   routines: { marketing: null, prototypes: null, manager: null, skipped: [] },
   topics: [
     topic(1, 'iot', 'AquaLert: gabi na, tumataas ang tubig'),
-    topic(2, 'iot', 'FreshSense: sariwa pa ba ang isda?'),
+    topic(2, 'farming', 'Mushroom humidifier: isang greenhouse, tatlong mode'),
     topic(3, 'network', 'Bakit mabagal ang Wi-Fi sa opisina?'),
     topic(4, 'capstone', 'Capstone: paano pumili ng tamang sensor'),
     topic(5, 'farming', 'Soil sensor sa bukid'),
+    topic(6, 'iot', 'FreshSense: sariwa pa ba ang isda?'),
   ],
   drafts: [],
   ideas: [
