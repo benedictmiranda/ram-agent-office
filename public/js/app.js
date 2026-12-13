@@ -33,7 +33,7 @@ function draw() {
     aside.setAttribute('aria-label', view.agents[ui.who]?.name ?? 'Empty desk');
     paint($('.who', aside), p.head); paintList($('.scroll', aside), p.body); foot.dataset.agent = ui.who; foot.hidden = !p.foot; paint(foot, p.foot);
   }
-  if (office) office.update(view.agents); else paint($('#plain'), Object.values(view.agents).map((a) => `<button class="tag ${a.state}" data-who="${a.id}">${tagHTML(a)}</button>`).join(''));
+  if (office) office.update(view.agents, view.now); else paint($('#plain'), Object.values(view.agents).map((a) => `<button class="tag ${a.state}" data-who="${a.id}">${tagHTML(a)}</button>`).join(''));
 }
 
 // ---------- moving around ----------
@@ -105,6 +105,15 @@ document.addEventListener('submit', async (e) => {
 
 whole.addEventListener('click', () => { openPanel(null); office?.whole(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.who) openPanel(null); });
+
+// ---------- the 3D office ----------
+// The page works without it: until it's ready, or if this laptop can't draw it, the agents are a plain list.
+import('./office/office.js').then(({ createOffice }) => {
+  office = createOffice($('#stage'), { onOpen: openPanel, onMove() { whole.hidden = false; } });
+  paint($('#plain'), ''); $('#plain').hidden = true;
+  office.setActive(ui.page === 'office'); if (ui.who) office.open(ui.who);
+  draw();
+}).catch((e) => { office = null; console.info('No 3D office on this laptop:', e.message); });
 
 // ---------- live ----------
 let lost = null;

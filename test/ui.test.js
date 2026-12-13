@@ -12,7 +12,7 @@ after(() => browser.close());
 
 const held = () => { let go; const p = new Promise((_, no) => { go = no; }); p.catch(() => {}); return { claude: { run: () => p, stop() { go(Object.assign(new Error('stopped'), { kind: 'stopped' })); } } }; };
 /** Opens the page on a fresh office. `$`-style helpers run in the page. */
-async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 1440, height = 900, hash = '' } = {}) {
+async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 1440, height = 900, hash = '', first = '' } = {}) {
   const dir = tempDir(), time = { now: at(clock) };
   const o = await startOffice({ port: 0, dataDir: path.join(dir, 'data'), workDir: path.join(dir, 'work'), claude: held().claude, now: () => time.now, open() {} });
   o.store.update((d) => {
@@ -23,6 +23,7 @@ async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 
   });
   const page = await browser.page({ width, height });
   t.after(async () => { await page.close().catch(() => {}); await o.close(); });
+  if (first) await page.call('Page.addScriptToEvaluateOnNewDocument', { source: first });
   assert.ok(await page.goto(o.url + hash)); await until(page, 'document.body.dataset.ready');
   return {
     ...o, page, time,
@@ -135,4 +136,40 @@ test('the page has no errors, and asks for nothing from outside', async (t) => {
   const o = await open(t, waiting);
   for (const p of ['foryou', 'results', 'plan', 'office']) { await o.click(`[data-go=${p}]`); await new Promise((r) => setTimeout(r, 120)); }
   assert.deepEqual(o.page.errors, []);
+});
+
+// ---------- the 3D office ----------
+const where = (id) => `(() => { const r = document.querySelector('#stage [data-who=${id}]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`;
+
+test('3D: every agent has a tag with its real state, and scenery has none', async (t) => {
+  const o = await open(t, waiting); await o.until(`document.querySelector('#stage canvas')`);
+  assert.match(await o.text('#stage [data-who=marketing]'), /Marketing\s*A post needs your yes/); assert.match(await o.text('#stage [data-who=manager]'), /Off duty until 6:00 AM/);
+  assert.equal(await o.page.eval(`document.querySelectorAll('#stage .tag:not(.empty)').length`), 3); assert.equal(await o.page.eval(`document.querySelectorAll('#stage .tag.empty').length`), 4);
+  o.store.update((d) => { d.drafts[0].state = 'ready'; }); await o.until(has('#stage [data-who=marketing]', 'Off duty'));
+  await o.click('#stage [data-who=shop]'); await o.until(has('aside', 'Nobody works here yet'));
+});
+
+test('3D: at the desk with work, at the court by day, in bed at night', async (t) => {
+  const o = await open(t, waiting); await o.until(`document.querySelector('#stage canvas') && document.querySelector('#stage [data-who=marketing]').dataset.place`);
+  const place = (id) => o.page.eval(`document.querySelector('#stage [data-who=${id}]').dataset.place`), leftOf = (a, b) => o.until(`${where(a)}[0] < ${where(b)}[0]`);
+  assert.deepEqual([await place('marketing'), await place('prototypes')], ['desk', 'court']);
+  await leftOf('prototypes', 'marketing'); // the court is to the left of the office
+  o.time.now = at('2026-12-12 23:30'); o.store.update((d) => { d.drafts[0].state = 'ready'; });
+  await o.until(`document.querySelector('#stage [data-who=marketing]').dataset.place === 'bed'`);
+  await leftOf('shop', 'marketing'); // the bedroom is to the right of the desks
+  assert.equal(await o.page.eval(`document.body.classList.contains('night')`), true);
+});
+
+test('3D: it rests while another page is open', async (t) => {
+  const o = await open(t); await o.until(`document.querySelector('#stage canvas')`);
+  await o.page.eval(`window.frames_ = 0; const raf = requestAnimationFrame; window.requestAnimationFrame = (f) => { window.frames_++; return raf(f); }; 0`);
+  const moving = async () => { await o.page.eval('window.frames_ = 0'); await o.until('window.frames_ > 1'); };
+  await moving(); await o.click('[data-go=plan]');
+  await o.page.eval('window.frames_ = 0'); await new Promise((r) => setTimeout(r, 2500)); assert.equal(await o.page.eval('window.frames_'), 0);
+  await o.click('[data-go=office]'); await moving();
+});
+
+test('3D: a laptop that can not draw it still gets the list of agents', async (t) => {
+  const o = await open(t, waiting, { first: 'HTMLCanvasElement.prototype.getContext = () => null;' });
+  await o.until(has('#plain', 'A post needs your yes')); await o.click('#plain [data-who=marketing]'); await o.until(has('aside', 'Tumataas ang tubig'));
 });
