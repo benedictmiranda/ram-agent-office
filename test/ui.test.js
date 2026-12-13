@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { openBrowser } from '../server/browser.js';
 import { startOffice } from '../server/main.js';
+import { PASTED, fakeFacebook } from './fake-facebook.js';
 import { at, draft, tempDir } from './helpers.js';
 
 let browser;
@@ -12,9 +13,9 @@ after(() => browser.close());
 
 const held = () => { let go; const p = new Promise((_, no) => { go = no; }); p.catch(() => {}); return { claude: { run: () => p, stop() { go(Object.assign(new Error('stopped'), { kind: 'stopped' })); } } }; };
 /** Opens the page on a fresh office. `$`-style helpers run in the page. */
-async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 1440, height = 900, hash = '', first = '' } = {}) {
+async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 1440, height = 900, hash = '', three = false, fetch } = {}) {
   const dir = tempDir(), time = { now: at(clock) };
-  const o = await startOffice({ port: 0, dataDir: path.join(dir, 'data'), workDir: path.join(dir, 'work'), claude: held().claude, now: () => time.now, open() {} });
+  const o = await startOffice({ port: 0, dataDir: path.join(dir, 'data'), workDir: path.join(dir, 'work'), claude: held().claude, now: () => time.now, open() {}, fetch });
   o.store.update((d) => {
     const stamp = at('2026-12-12 00:00').toISOString(); d.settings.factsApproved = stamp;
     for (const a of ['marketing', 'prototypes', 'manager']) d.routines[a] = at('2026-12-12 09:00').toISOString();
@@ -23,7 +24,8 @@ async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 
   });
   const page = await browser.page({ width, height });
   t.after(async () => { await page.close().catch(() => {}); await o.close(); });
-  if (first) await page.call('Page.addScriptToEvaluateOnNewDocument', { source: first });
+  // Drawing in 3D without a graphics chip is slow, so only the tests about it do.
+  if (!three) await page.call('Page.addScriptToEvaluateOnNewDocument', { source: 'HTMLCanvasElement.prototype.getContext = () => null;' });
   assert.ok(await page.goto(o.url + hash)); await until(page, 'document.body.dataset.ready');
   return {
     ...o, page, time,
@@ -133,16 +135,56 @@ test('when the office closes, the page says so instead of showing old news', asy
 });
 
 test('the page has no errors, and asks for nothing from outside', async (t) => {
-  const o = await open(t, waiting);
+  const o = await open(t, waiting, { three: true });
   for (const p of ['foryou', 'results', 'plan', 'office']) { await o.click(`[data-go=${p}]`); await new Promise((r) => setTimeout(r, 120)); }
   assert.deepEqual(o.page.errors, []);
+});
+
+// ---------- Facebook ----------
+const posted = (more = {}) => (d) => { d.drafts.push(draft({ id: 'p1', topicId: d.topics[0].id, title: d.topics[0].title, state: 'posted', postedOn: '2026-12-09', ...more })); };
+
+test('connecting Facebook: the guide, the key, "is this your page", and disconnecting', async (t) => {
+  const fb = fakeFacebook(), o = await open(t, () => {}, { fetch: fb.fetch, hash: '#connect' });
+  for (const p of ['pages_show_list', 'pages_read_engagement', 'read_insights', 'pages_manage_engagement']) assert.match(await o.text('main'), new RegExp(p));
+  assert.equal(await o.page.eval(`document.querySelector('[name=key]').type`), 'password');
+  await o.fill('[name=key]', 'EAAwrong000000000000000000000000000000000'); await o.click('[data-do="facebook.connect"] button'); await o.until(has('#say', "doesn't accept that key"));
+  await o.fill('[name=key]', PASTED); await o.click('[data-do="facebook.connect"] button'); await o.until(has('main', 'is this your page?'));
+  assert.ok(!(await o.page.eval('document.documentElement.outerHTML + [...document.querySelectorAll("input")].map((i) => i.value).join()')).includes(PASTED));
+  await o.click('[data-go=foryou]'); await o.until(has('main', 'RAM e-Solutions')); await o.click('[data-do="facebook.confirm"]'); await o.until(has('#need', 'Nothing needs you'));
+  await o.page.eval(`location.hash = 'connect'; location.reload()`); await o.until(has('main', 'Connected to RAM e-Solutions'));
+  await o.click('[data-do="facebook.disconnect"]'); await o.until("document.querySelector('[name=key]')"); assert.equal(o.store.data.facebook.state, 'off');
+});
+
+test('an expired key leads back to the guide', async (t) => {
+  const o = await open(t, (d) => { Object.assign(d.facebook, { state: 'expired', page: { id: '100', name: 'RAM e-Solutions' }, why: 'The key ran out, or Facebook cancelled it.' }); }, { hash: '#foryou' });
+  await o.until(has('main', 'The key ran out')); await o.click('main [data-go=connect]'); await o.until("document.querySelector('[name=key]')");
+});
+
+test('an unsure post is settled with one press', async (t) => {
+  const o = await open(t, (d) => {
+    d.drafts.push(draft({ id: 'p1', title: 'AquaLert', state: 'ready' })); d.facebook.unsure.push({ postId: '9', text: 'Gabi na <b>po</b>', postedOn: '2026-12-11', draftId: 'p1' });
+    d.facebook.posts.push({ id: '9', kind: 'reel', text: 'Gabi na <b>po</b>', at: at('2026-12-11 18:00').toISOString(), length: 20, draftId: null, not: [], checked: false });
+  }, { hash: '#foryou' });
+  await o.until(has('main', 'Gabi na <b>po</b>')); await o.click('[data-do="match.answer"][data-same=true]');
+  await o.until("document.querySelector('[data-do=\"match.answer\"]') === null"); assert.deepEqual([o.store.data.drafts[0].state, o.store.data.drafts[0].postId], ['posted', '9']);
+});
+
+test('without Facebook, the numbers can be typed in or skipped', async (t) => {
+  const o = await open(t, (d) => { posted()(d); posted({ id: 'p2' })(d); }, { hash: '#foryou' });
+  await o.until("document.querySelectorAll('form[data-do=\"result.type\"]').length === 2");
+  const first = 'form[data-do="result.type"][data-id=p1]';
+  await o.fill(`${first} [name=plays]`, '4.3K'); o.store.update((d) => { d.usage.readAt = at('2026-12-12 10:21').toISOString(); }); await new Promise((r) => setTimeout(r, 200));
+  await o.fill(`${first} [name=shares]`, '12'); await o.click(`${first} button.go`);
+  await o.until("document.querySelectorAll('form[data-do=\"result.type\"]').length === 1");
+  assert.deepEqual([o.store.data.results[0].numbers.plays, o.store.data.results[0].numbers.shares, o.store.data.results[0].numbers.follows], [4300, 12, null]);
+  await o.click('[data-do="result.skip"]'); await o.until(has('#need', 'Nothing needs you'));
 });
 
 // ---------- the 3D office ----------
 const where = (id) => `(() => { const r = document.querySelector('#stage [data-who=${id}]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`;
 
 test('3D: every agent has a tag with its real state, and scenery has none', async (t) => {
-  const o = await open(t, waiting); await o.until(`document.querySelector('#stage canvas')`);
+  const o = await open(t, waiting, { three: true }); await o.until(`document.querySelector('#stage canvas')`);
   assert.match(await o.text('#stage [data-who=marketing]'), /Marketing\s*A post needs your yes/); assert.match(await o.text('#stage [data-who=manager]'), /Off duty until 6:00 AM/);
   assert.equal(await o.page.eval(`document.querySelectorAll('#stage .tag:not(.empty)').length`), 3); assert.equal(await o.page.eval(`document.querySelectorAll('#stage .tag.empty').length`), 4);
   o.store.update((d) => { d.drafts[0].state = 'ready'; }); await o.until(has('#stage [data-who=marketing]', 'Off duty'));
@@ -150,7 +192,7 @@ test('3D: every agent has a tag with its real state, and scenery has none', asyn
 });
 
 test('3D: at the desk with work, at the court by day, in bed at night', async (t) => {
-  const o = await open(t, waiting); await o.until(`document.querySelector('#stage canvas') && document.querySelector('#stage [data-who=marketing]').dataset.place`);
+  const o = await open(t, waiting, { three: true }); await o.until(`document.querySelector('#stage canvas') && document.querySelector('#stage [data-who=marketing]').dataset.place`);
   const place = (id) => o.page.eval(`document.querySelector('#stage [data-who=${id}]').dataset.place`), leftOf = (a, b) => o.until(`${where(a)}[0] < ${where(b)}[0]`);
   assert.deepEqual([await place('marketing'), await place('prototypes')], ['desk', 'court']);
   await leftOf('prototypes', 'marketing'); // the court is to the left of the office
@@ -161,7 +203,7 @@ test('3D: at the desk with work, at the court by day, in bed at night', async (t
 });
 
 test('3D: it rests while another page is open', async (t) => {
-  const o = await open(t); await o.until(`document.querySelector('#stage canvas')`);
+  const o = await open(t, () => {}, { three: true }); await o.until(`document.querySelector('#stage canvas')`);
   await o.page.eval(`window.frames_ = 0; const raf = requestAnimationFrame; window.requestAnimationFrame = (f) => { window.frames_++; return raf(f); }; 0`);
   const moving = async () => { await o.page.eval('window.frames_ = 0'); await o.until('window.frames_ > 1'); };
   await moving(); await o.click('[data-go=plan]');
@@ -169,7 +211,12 @@ test('3D: it rests while another page is open', async (t) => {
   await o.click('[data-go=office]'); await moving();
 });
 
+test('3D: opened on another page, the tags are already in their places behind it', async (t) => {
+  const o = await open(t, waiting, { three: true, hash: '#plan' }); await o.until(`document.querySelector('#stage canvas')`);
+  await o.until(`document.querySelector('#stage [data-who=marketing]').style.transform`);
+});
+
 test('3D: a laptop that can not draw it still gets the list of agents', async (t) => {
-  const o = await open(t, waiting, { first: 'HTMLCanvasElement.prototype.getContext = () => null;' });
+  const o = await open(t, waiting);
   await o.until(has('#plain', 'A post needs your yes')); await o.click('#plain [data-who=marketing]'); await o.until(has('aside', 'Tumataas ang tubig'));
 });

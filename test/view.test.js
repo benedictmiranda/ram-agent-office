@@ -71,7 +71,7 @@ test('without Facebook, a post older than 3 days asks for its numbers', () => {
   assert.deepEqual(types(store, at('2026-12-12 23:00')), []);
   assert.deepEqual(types(store, at('2026-12-13 08:00')), ['numbers']);
   assert.deepEqual(view(store).coming, [{ title: 'AquaLert', checkOn: '2026-12-13' }]);
-  store.update((d) => { d.facebook.state = 'on'; }); assert.deepEqual(types(store, at('2026-12-13 08:00')), []);
+  store.update((d) => { d.facebook.state = 'on'; d.drafts[0].postId = '1'; }); assert.deepEqual(types(store, at('2026-12-13 08:00')), []);
 });
 
 test('a limit whose reset time has passed is not shown as a live number', () => {

@@ -48,5 +48,6 @@ export const seed = () => ({
     ],
     range: { title: 'Six polished ads', low: 141, high: 359 },
   },
-  facebook: { state: 'off', page: null, seen: [], unsure: [], checkedAt: null },
+  // posts: what the office has seen on the page. unsure: posts the owner still has to match. The key itself is never in here.
+  facebook: { state: 'off', page: null, pages: [], posts: [], unsure: [], checkedAt: null, why: null },
 });

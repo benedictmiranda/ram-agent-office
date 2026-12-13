@@ -100,7 +100,7 @@ export const marketing = {
     ctx.subject(short(ref?.title ?? topic?.title ?? job.title));
 
     const left = undrafted(data).length - (topic ? 1 : 0), needTopics = left < ENOUGH_TOPICS;
-    const unnoted = data.results.filter((r) => !r.note && !r.noNumbers).slice(-5);
+    const unnoted = data.results.filter((r) => !r.note && !r.noNumbers && r.numbers.plays !== null).slice(-5);
     const out = await ctx.claude({
       system: SYSTEM, schema: SCHEMA,
       prompt: [

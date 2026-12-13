@@ -31,10 +31,11 @@ export function forYou(data, now) {
   if (ideas.length) add('pick', 'prototypes', 'Prototypes has new ideas for you to pick from', { ideas });
   for (const q of data.questions) if (q.answer === null) add('question', q.agent, `${NAMES[q.agent]} asks: ${q.text}`, { id: q.id, text: q.text, about: [...data.drafts, ...data.ideas].find((x) => x.id === q.ref)?.title ?? null });
   const fb = data.facebook;
-  if (fb.state === 'confirm') add('confirm', 'manager', `Is ${fb.page?.name} your page?`, { page: fb.page });
-  if (fb.state === 'expired') add('reconnect', 'manager', 'Facebook needs to be connected again');
-  for (const u of fb.unsure) add('match', 'marketing', 'Is this Facebook post one of your drafts?', { ...u, title: data.drafts.find((d) => d.id === u.draftId)?.title });
-  if (fb.state !== 'on') for (const d of unchecked(data)) if (daysBetween(d.postedOn, today) >= CHECK_AFTER) add('numbers', 'marketing', `Type in the numbers for: ${d.title}`, { id: d.id, title: d.title, postedOn: d.postedOn });
+  if (fb.state === 'confirm') add('confirm', 'manager', fb.pages.length > 1 ? 'Which Facebook page is yours?' : `Is ${fb.pages[0]?.name} your page?`, { pages: fb.pages });
+  if (fb.state === 'expired') add('reconnect', 'manager', 'Facebook needs to be connected again', { why: fb.why });
+  for (const u of fb.unsure) add('match', 'marketing', 'Is this Facebook post one of your drafts?', { id: u.postId, ...u, title: data.drafts.find((d) => d.id === u.draftId)?.title });
+  // Facebook fills these in by itself, but only for posts it has found.
+  for (const d of unchecked(data)) if (!(fb.state === 'on' && d.postId) && daysBetween(d.postedOn, today) >= CHECK_AFTER) add('numbers', 'marketing', `Type in the numbers for: ${d.title}`, { id: d.id, title: d.title, postedOn: d.postedOn });
   for (const a of data.answers) if (!a.read) add('answer', a.agent, `${NAMES[a.agent]}: ${a.title}`, { id: a.id, title: a.title, text: a.text });
   return cards;
 }
@@ -70,6 +71,18 @@ function plan(data, now) {
   }));
 }
 
+/** What to call a Facebook post that never was a draft: its first line. */
+export const titleOf = (p) => p.text.split('\n').find((l) => l.trim())?.trim().slice(0, 70) || (p.kind === 'reel' ? 'Reel with no text' : 'Post with no text');
+
+/** Posts whose numbers are still to come, soonest first. */
+function coming(data) {
+  const { state, posts } = data.facebook, due = (p) => dayOf(new Date(+new Date(p.at) + CHECK_AFTER * 864e5));
+  return [
+    ...unchecked(data).map((d) => { const p = posts.find((x) => x.id === d.postId); return { title: d.title, checkOn: p ? due(p) : addDays(d.postedOn, CHECK_AFTER) }; }),
+    ...(state === 'on' ? posts.filter((p) => !p.checked && !p.draftId).map((p) => ({ title: titleOf(p), checkOn: due(p) })) : []),
+  ].sort((a, b) => a.checkOn.localeCompare(b.checkOn));
+}
+
 export function buildView(store, running, now) {
   const { data } = store, cards = forYou(data, now), needs = cards.filter((c) => c.type !== 'stuck');
   const agents = {};
@@ -89,8 +102,8 @@ export function buildView(store, running, now) {
     ideas: data.ideas.map((i) => ({ ...i, changing: changing(data, i.id) })),
     reports: data.reports.slice(-7),
     results: data.results.filter((r) => !r.noNumbers).toSorted((a, b) => b.postedOn.localeCompare(a.postedOn)).slice(0, 30).map((r) => ({ ...r, days: daysBetween(r.postedOn, r.checkedOn) })),
-    coming: unchecked(data).map((d) => ({ title: d.title, checkOn: addDays(d.postedOn, CHECK_AFTER) })),
-    reels: data.reels, settings: data.settings, facebook: { state: data.facebook.state, page: data.facebook.page, checkedAt: data.facebook.checkedAt },
+    coming: coming(data),
+    reels: data.reels, settings: data.settings, facebook: { state: data.facebook.state, page: data.facebook.page, checkedAt: data.facebook.checkedAt, why: data.facebook.why },
     facts: store.facts(),
   };
 }

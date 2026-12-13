@@ -1,5 +1,5 @@
 // The pages beside the 3D office. Each returns pieces of HTML: [key, html].
-import { ask, esc, face, longDay, n, shortDay } from './ui.js';
+import { ask, esc, face, longDay, n, shortDay, when } from './ui.js';
 
 const from = (agent, title) => `<h3 class="from">${face(agent)}${title}</h3>`;
 const button = (act, id, words, go = false, extra = '') => `<button class="b${go ? ' go' : ''}" data-do="${act}" data-id="${esc(id)}" ${extra}>${words}</button>`;
@@ -35,8 +35,38 @@ const CARDS = {
   pick: (c) => `${from('prototypes', 'Prototypes: which one next?')}<ul>${c.ideas.map((i) => `<li><span><b>${esc(i.title)}</b><br>${esc(i.purpose)}</span>${button('idea.pick', i.id, 'Pick')}</li>`).join('')}</ul><div class="acts">${button('idea.none', '', 'None of these')}</div>`,
   question: (c) => `${from(c.agent, `${c.agent === 'marketing' ? 'Marketing' : 'Prototypes'}: one question`)}${c.about ? `<p class="muted">About: ${esc(c.about)}</p>` : ''}<p>${esc(c.text)}</p>${ask({ act: 'question.answer', id: c.id, field: 'text', label: 'Your answer', said: 'Sent. It gets used in the next job.' })}`,
   answer: (c) => `${from(c.agent, esc(c.title))}<p class="note pre">${esc(c.text)}</p><div class="acts">${button('answer.read', c.id, 'Got it')}</div>`,
-  numbers: (c) => `${from('marketing', `Marketing needs the numbers for: ${esc(c.title)}`)}<p>You posted it on ${longDay(c.postedOn)}.</p>`,
+  numbers: (c) => `${from('marketing', `Marketing needs the numbers for: ${esc(c.title)}`)}<p>You posted it on ${longDay(c.postedOn)}. Open the post on Facebook, look at its insights, and type what you see. Leave the rest blank.</p>${numbersForm(c.id)}`,
+  confirm: (c) => pageCard(c.pages),
+  reconnect: (c) => `${from('manager', 'Manager: Facebook needs to be connected again')}<p>${esc(c.why ?? 'The key stopped working.')} Post numbers wait until then. Everything else keeps working.</p><div class="acts"><button class="b go" data-go="connect">Show me how</button></div>`,
+  match: (c) => `${from('marketing', 'Marketing: is this the same post?')}<p>This is on your Facebook page since ${longDay(c.postedOn)}:</p><p class="note pre">${esc(c.text)}</p><p>It looks like the draft <b>${esc(c.title)}</b>.</p>
+    <div class="acts"><button class="b go" data-do="match.answer" data-id="${esc(c.id)}" data-same="true">Yes, same post</button><button class="b" data-do="match.answer" data-id="${esc(c.id)}" data-same="false">No, it's different</button></div>`,
 };
+
+// ---------- Facebook ----------
+const NUMBERS = [['plays', 'Views'], ['watch', 'Average watch, in seconds'], ['follows', 'New followers'], ['shares', 'Shares'], ['comments', 'Comments']];
+const numbersForm = (id) => `<form class="nums" data-do="result.type" data-id="${esc(id)}" data-said="Saved. Marketing uses these for the next posts.">${NUMBERS.map(([key, name]) => `<label>${name}<input name="${key}" data-key="result.type:${esc(id)}:${key}" inputmode="decimal" autocomplete="off"></label>`).join('')}<div class="acts"><button class="b go">Save the numbers</button>${button('result.skip', id, "I don't have them", false, 'type="button"')}</div></form>`;
+const pageCard = (pages) => `${from('manager', pages.length > 1 ? 'Manager: which page is yours?' : 'Manager: is this your page?')}${pages.length > 1 ? `<p>The key works. It can see these pages:</p><ul>${pages.map((p) => `<li><b>${esc(p.name)}</b>${button('facebook.confirm', p.id, 'This one')}</li>`).join('')}</ul><div class="acts">${button('facebook.disconnect', '', 'None of these')}</div>`
+  : `<p>The key works. It can see <b>${esc(pages[0].name)}</b>.</p><div class="acts">${button('facebook.confirm', pages[0].id, "Yes, that's mine", true)}${button('facebook.disconnect', '', 'No')}</div>`}`;
+
+const away = (url, words) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${words}</a>`;
+const PERMISSIONS = ['pages_show_list', 'pages_read_engagement', 'read_insights', 'pages_manage_engagement'];
+const GUIDE = `<ol class="guide">
+  <li><h3>Make an app on Facebook, only the first time</h3><p>Open ${away('https://developers.facebook.com/apps/creation/', 'Create an app')} and sign in with the Facebook account that manages your page. Call it anything, such as "RAM numbers". For the use case, choose <b>Manage everything on your Page</b>. It's only for you, so don't publish it and don't send it for review.</p></li>
+  <li><h3>Get a key</h3><p>Open the ${away('https://developers.facebook.com/tools/explorer/', 'Graph API Explorer')}. Under <b>Meta App</b>, choose the app you just made. Under <b>Permissions</b>, add these four:</p><p class="codes">${PERMISSIONS.map((p) => `<code>${p}</code>`).join('')}</p><p>If one isn't in the list, open your app, press <b>Customize</b> on its use case, and add it there first. Then press <b>Generate Access Token</b>, and when Facebook asks which pages, tick only yours.</p></li>
+  <li><h3>Make the key last</h3><p>That key stops after a few hours. Copy it, paste it into the ${away('https://developers.facebook.com/tools/debug/accesstoken/', 'Access Token Debugger')}, press <b>Debug</b>, then <b>Extend Access Token</b> at the bottom. Copy the new key it shows.</p></li>
+  <li><h3>Paste it here</h3><p>The office checks it and shows the name of your page, so you can confirm it's the right one.</p></li></ol>`;
+
+export function connect(v) {
+  const fb = v.facebook, pages = v.forYou.find((c) => c.type === 'confirm')?.pages, on = fb.state === 'on';
+  return {
+    head: `<h1>${on ? 'Facebook' : 'Connect Facebook'}</h1><p class="sub">The office reads the numbers of each post three days after you post it, so Marketing learns what works. It can only read. It can't post, reply, change or delete anything.</p>`,
+    cards: on ? [['on', `<div class="ok">Connected to ${esc(fb.page.name)}.${fb.checkedAt ? ` Last look: ${when(fb.checkedAt, v.today)}.` : ' Looking at your page now.'}</div><div class="acts">${button('facebook.disconnect', '', 'Disconnect')}</div><p class="muted" style="margin-top:8px">Disconnecting deletes the key. The numbers already here stay.</p>`]]
+      : pages ? [['confirm', pageCard(pages)]]
+        : [['why', fb.state === 'expired' ? `<p class="bad-box">${esc(fb.why ?? 'The key stopped working.')} Make a new one. You can skip the first step.</p>` : ''], ['guide', GUIDE],
+          ['key', ask({ act: 'facebook.connect', field: 'key', label: 'Paste the key here', button: 'Check the key', extra: 'type="password" spellcheck="false"' })],
+          ['safe', '<p class="cap" style="margin-top:10px">The key is locked to your Windows account and stays on this laptop. The agents never see it. One of the four permissions could also manage comments, because Facebook asks for it before it shows reel numbers. The office has no way to use that part.</p>']],
+  };
+}
 
 export function forYou(v, ui) {
   return {
@@ -77,4 +107,4 @@ export const results = (v) => ({
   cards: [['reels', `<h2>Reels so far</h2><p class="cap">Views on your Facebook Reels tab, ${longDay(v.reels.asOf)}.</p><ul class="days">${v.reels.items.map((r) => `<li><b>${n(r.plays)}</b><span>${esc(r.title)}</span></li>`).join('')}</ul>`]],
 });
 
-export const PAGES = { foryou: forYou, results, plan, facts };
+export const PAGES = { foryou: forYou, results, plan, facts, connect };

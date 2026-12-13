@@ -1,11 +1,11 @@
 // Everything the owner can press. Each action either works or says, in plain words, why not.
+import { settle } from './facebook.js';
+import { No, no } from './no.js';
 import { addJob } from './office.js';
 import { newId } from './store.js';
 import { dayOf } from './time.js';
 import { NAMES, changing } from './view.js';
 
-class No extends Error {}
-const no = (say) => { throw new No(say); };
 const find = (list, id) => list.find((x) => x.id === id) ?? no("That isn't there anymore. Refresh the page.");
 const words = (text, ask) => (typeof text === 'string' && text.trim() ? text.trim().slice(0, 4000) : no(ask));
 const titled = (text) => text.split('\n')[0].slice(0, 80);
@@ -15,6 +15,15 @@ function move(list, item, by, counts) { // swaps with the next one that shows on
   const step = by < 0 ? -1 : 1;
   for (let i = list.indexOf(item) + step; i >= 0 && i < list.length; i += step) if (counts(list[i])) { const from = list.indexOf(item); list.splice(from, 1); list.splice(i, 0, item); return; }
 }
+
+/** A number the owner typed: 2,140 or 4.3K. Blank means they don't know it. */
+function typed(text) {
+  const t = String(text ?? '').trim(); if (!t) return null;
+  const m = /^(\d[\d,]*(?:\.\d+)?)\s*(k?)$/i.exec(t); if (!m) no('Write only the numbers, like 2,140 or 4.3K. Leave blank what you can\'t see.');
+  return Math.round(Number(m[1].replaceAll(',', '')) * (m[2] ? 1000 : 1) * 10) / 10;
+}
+const unanswered = (d, id) => { const x = find(d.drafts, id); if (x.state !== 'posted') no('This post is not marked as posted.'); if (d.results.some((r) => r.draftId === id)) no('You already answered this one.'); return x; };
+const result = (x, now, more) => ({ id: newId('result'), draftId: x.id, postId: x.postId, title: x.title, postedOn: x.postedOn, checkedOn: dayOf(now), source: 'typed', numbers: null, note: null, noNumbers: false, ...more });
 
 const waits = { marketing: 'Marketing is still changing this one.', prototypes: 'Prototypes is still changing this one.' };
 const draft = (d, id) => { const x = find(d.drafts, id); if (changing(d, id)) no(waits.marketing); return x; };
@@ -29,7 +38,7 @@ const ACTIONS = {
   },
   'draft.undo'(d, { id }) {
     const x = draft(d, id);
-    if (x.state === 'posted') { if (d.results.some((r) => r.draftId === id)) no('Its numbers are already in, so it stays posted.'); return void Object.assign(x, { state: 'ready', postedOn: null, postId: null }); }
+    if (x.state === 'posted') { if (d.results.some((r) => r.draftId === id)) no('Its numbers are already in, so it stays posted.'); for (const p of d.facebook.posts) if (p.draftId === id) { p.draftId = null; p.not.push(id); } return void Object.assign(x, { state: 'ready', postedOn: null, postId: null }); }
     if (!['ready', 'thrown'].includes(x.state)) no('There is nothing to undo.');
     Object.assign(x, { state: 'waiting', decidedAt: null });
     const t = d.topics.find((y) => y.id === x.topicId); if (t) t.gone = false;
@@ -46,6 +55,14 @@ const ACTIONS = {
     if (day > dayOf(now)) no("That day is in the future. Choose the day you posted it.");
     Object.assign(x, { state: 'posted', postedOn: day });
   },
+
+  'result.type'(d, { id, plays, watch, follows, shares, comments }, now) {
+    const x = unanswered(d, id), numbers = { plays: typed(plays), watch: typed(watch), follows: typed(follows), shares: typed(shares), comments: typed(comments), curve: null, length: null };
+    if (Object.values(numbers).every((v) => v === null)) no('Type at least one number first.');
+    d.results.push(result(x, now, { numbers }));
+  },
+  'result.skip'(d, { id }, now) { d.results.push(result(unanswered(d, id), now, { noNumbers: true })); },
+  'match.answer'(d, { id, same }) { if (!d.facebook.unsure.some((u) => u.postId === id)) no('You already answered this one.'); settle(d, id, !!same); },
 
   'topic.add'(d, { title }) { d.topics.push({ id: newId('topic'), title: titled(words(title, 'Write the idea first.')), line: null, from: 'owner', gone: false }); },
   'topic.remove'(d, { id }) { const t = find(d.topics, id); if (d.drafts.some((x) => x.topicId === id && ['waiting', 'ready'].includes(x.state))) no('This one already has a draft. Throw the draft away instead.'); t.gone = true; },
@@ -100,4 +117,3 @@ export async function act(store, name, input, now, more = {}) {
     throw e;
   }
 }
-export { No };

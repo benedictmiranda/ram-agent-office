@@ -67,7 +67,7 @@ export function createOffice(stage, on) {
       for (const [place, body] of Object.entries(a.bodies)) { body.g.visible = place === v.place; if (body.full) { body.full.visible = place === v.place; body.flat.visible = !body.full.visible; } }
       if (open === a.id) aim();
     }
-    run();
+    run(); if (!next) picture();
   }
 
   // ---------- camera ----------
@@ -98,7 +98,7 @@ export function createOffice(stage, on) {
     flying = true; controls.maxDistance = Math.max(60, goal.d * 1.2);
   }
   function resize() { size.set(innerWidth, innerHeight); renderer.setSize(size.x, size.y); camera.aspect = size.x / size.y; camera.updateProjectionMatrix(); aim(); Object.assign(cam, { d: goal.d, x: goal.x, y: goal.y }); cam.t.copy(goal.t); place(cam); }
-  addEventListener('resize', resize);
+  addEventListener('resize', () => { resize(); if (!next) picture(); });
   controls.addEventListener('start', () => { flying = false; on.onMove(); });
 
   // clicking a person is the same as clicking their tag
@@ -147,9 +147,9 @@ export function createOffice(stage, on) {
       place(cam);
       if (Math.abs(goal.d - cam.d) < 0.005 && cam.t.distanceTo(goal.t) < 0.002) flying = false;
     } else { controls.update(); cam.t.copy(controls.target); cam.d = camera.position.distanceTo(controls.target); }
-    move(still ? 0 : ms / 1000); tags();
-    renderer.render(scene, camera);
+    picture(ms);
   }
+  function picture(ms = performance.now()) { move(still ? 0 : ms / 1000); tags(); renderer.render(scene, camera); }
   function run() { const should = active && !document.hidden; if (should && !next) next = requestAnimationFrame(frame); if (!should && next) { cancelAnimationFrame(next); next = 0; } }
   document.addEventListener('visibilitychange', run);
 

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { seed } from '../starter/seed.js';
 import { act } from './actions.js';
 import { createClaude } from './claude.js';
+import { connection } from './facebook.js';
 import { APP, createHttp } from './http.js';
 import { manager } from './manager.js';
 import { marketing } from './marketing.js';
@@ -29,14 +30,14 @@ const isOffice = (port) => new Promise((done) => {
 
 const openPage = (url) => spawn('cmd', ['/c', 'start', '', url], { windowsHide: true, stdio: 'ignore', detached: true }).unref();
 
-export async function startOffice({ port = 4310, dataDir = path.join(HOME, 'data'), workDir = path.join(HOME, 'work'), claude = createClaude(), now = () => new Date(), open = openPage } = {}) {
+export async function startOffice({ port = 4310, dataDir = path.join(HOME, 'data'), workDir = path.join(HOME, 'work'), claude = createClaude(), now = () => new Date(), open = openPage, fetch = globalThis.fetch } = {}) {
   // The page's port is also the lock: only one office can hold it.
-  let store, office, preview;
+  let store, office, preview, facebook;
   const watchers = new Set(), tell = () => { for (const fn of watchers) fn(); };
   const server = createHttp({
     publicDir: path.join(HOME, 'public'), previewPort: () => preview?.address()?.port,
     picture: () => ({ ...buildView(store, office.running, now()), previews: `http://127.0.0.1:${preview.address().port}` }),
-    press: (name, input) => act(store, name, input, now()),
+    press: (name, input) => act(store, name, input, now(), facebook.actions),
     watch: (tell) => { watchers.add(tell); return () => watchers.delete(tell); },
   });
 
@@ -56,12 +57,13 @@ export async function startOffice({ port = 4310, dataDir = path.join(HOME, 'data
   await listen(preview, port ? port + 1 : 0);
   office = createOffice({ store, claude, checkPage, now, workDir, agents: { marketing, prototypes, manager } });
   store.onChange(tell); office.onActivity(tell);
-  office.start();
+  facebook = connection({ store, fetch, now });
+  office.start(); facebook.start();
   open(url);
 
   return {
     url, store, office, port: real, previewPort: preview.address().port, address: server.address().address,
-    async close() { await office.stop(); await server.shut(); preview.close(); preview.closeAllConnections(); },
+    async close() { await facebook.stop(); await office.stop(); await server.shut(); preview.close(); preview.closeAllConnections(); },
   };
 }
 

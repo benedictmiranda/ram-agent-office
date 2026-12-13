@@ -57,7 +57,7 @@ export function openPanel(id) {
 }
 
 // ---------- pressing things ----------
-const input = (el) => { const { id, by, agent, on } = el.dataset; return { ...(id && { id }), ...(by && { by: Number(by) }), ...(agent && { agent }), ...(on && { on: on === 'true' }) }; };
+const input = (el) => { const { id, by, agent, on, same } = el.dataset; return { ...(id && { id }), ...(by && { by: Number(by) }), ...(agent && { agent }), ...(on && { on: on === 'true' }), ...(same && { same: same === 'true' }) }; };
 const field = (key) => document.querySelector(`[data-key="${CSS.escape(key)}"]`);
 
 const ACTS = {
