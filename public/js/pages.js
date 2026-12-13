@@ -1,4 +1,5 @@
 // The pages beside the 3D office. Each returns pieces of HTML: [key, html].
+import { bars, stillWatching } from './chart.js';
 import { ask, esc, face, longDay, n, shortDay, when } from './ui.js';
 
 const from = (agent, title) => `<h3 class="from">${face(agent)}${title}</h3>`;
@@ -102,9 +103,33 @@ export const facts = (v) => ({
 });
 
 // ---------- results ----------
-export const results = (v) => ({
-  head: '<h1>Results</h1><p class="sub">Which posts work, so Marketing writes more like them.</p>',
-  cards: [['reels', `<h2>Reels so far</h2><p class="cap">Views on your Facebook Reels tab, ${longDay(v.reels.asOf)}.</p><ul class="days">${v.reels.items.map((r) => `<li><b>${n(r.plays)}</b><span>${esc(r.title)}</span></li>`).join('')}</ul>`]],
-});
+const DETAILS = [['plays', 'Views', n], ['watch', 'Average watch', (v) => `${v} s`], ['shares', 'Shares', n], ['comments', 'Comments', n], ['follows', 'New followers', n]];
+const days = (d) => `${d} day${d === 1 ? '' : 's'}`;
+
+function resultCard(r) {
+  const { numbers: x } = r;
+  return `<div class="card${x.curve ? '' : ' slim'}"><div><h3>${esc(r.title)}</h3><p class="muted">Posted ${shortDay(r.postedOn)}. ${r.source === 'typed' ? 'You typed these in after' : 'Checked after'} ${days(r.days)}.</p>
+    <table>${DETAILS.map(([key, name, show]) => `<tr><td>${name}</td><td>${x[key] === null ? '<span class="muted">not available</span>' : show(x[key])}</td></tr>`).join('')}</table></div>
+    ${x.curve ? `<div><p class="cap">Who is still watching, from start to end</p>${stillWatching(x.curve, x.length, r.title)}</div>` : ''}
+    ${r.note ? `<p class="take"><b>Marketing's note:</b> ${esc(r.note)}</p>` : x.plays === null ? '' : '<p class="take"><span class="muted">Marketing writes its note with the next draft.</span></p>'}</div>`;
+}
+const source = (fb, today) => (fb.state === 'on' ? `Numbers come from ${esc(fb.page.name)} on Facebook${fb.checkedAt ? `, last look ${when(fb.checkedAt, today)}` : ''}. <button class="b s" data-go="connect">Change</button>`
+  : fb.state === 'expired' ? 'Facebook needs to be connected again. <button class="b s" data-go="connect">Show me how</button>'
+    : fb.state === 'confirm' ? 'Facebook is almost connected. <button class="b s" data-go="connect">Confirm your page</button>'
+      : 'For now you type the numbers in yourself. <button class="b s" data-go="connect">Connect Facebook to collect them automatically</button>');
+
+export function results(v) {
+  const { reels } = v, notes = reels.source === 'notes';
+  return {
+    head: '<h1>Results</h1><p class="sub">Which posts work, so Marketing writes more like them.</p>',
+    cards: [
+      ['source', `<p class="source">${source(v.facebook, v.today)}</p>`],
+      ['reels', `<h2>${notes ? 'Reels with real people get about ten times the views' : 'Your latest reels'}</h2><p class="cap">${notes ? `Views on your Facebook Reels tab, from your own notes of ${longDay(reels.asOf)}.` : `Views so far, read from Facebook on ${longDay(reels.asOf)}.`}</p>${bars(reels.items, reels.range)}`],
+      ['checked', `<h2>Checked after 3 days</h2>${v.results.length ? '' : '<p class="cap">No post has been checked yet. After you post one and press "I posted it", its numbers show here three days later.</p>'}`],
+      ...v.results.map((r) => [`result:${r.id}`, resultCard(r)]),
+      ['coming', v.coming.length ? `<h2>Coming up</h2><ul class="days">${v.coming.map((c) => `<li><time>${shortDay(c.checkOn)}</time><span>${esc(c.title)}</span><span class="st">3-day check</span></li>`).join('')}</ul>` : ''],
+    ],
+  };
+}
 
 export const PAGES = { foryou: forYou, results, plan, facts, connect };

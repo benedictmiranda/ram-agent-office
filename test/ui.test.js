@@ -180,6 +180,41 @@ test('without Facebook, the numbers can be typed in or skipped', async (t) => {
   await o.click('[data-do="result.skip"]'); await o.until(has('#need', 'Nothing needs you'));
 });
 
+// ---------- Results ----------
+const checked = (more = {}) => ({ id: 'r1', draftId: null, postId: '1', title: 'RFID <b>demo</b>', postedOn: '2026-12-07', checkedOn: '2026-12-12', source: 'facebook', note: 'Four in ten left early.', noNumbers: false,
+  numbers: { plays: 2140, watch: 9.4, follows: null, shares: 14, comments: 0, curve: [1, 0.8, 0.6, 0.5, 0.41], length: 20 }, ...more });
+
+test('Results: the first reel views show with their date, and nothing pretends to be checked', async (t) => {
+  const o = await open(t, () => {}, { hash: '#results' }), text = await o.text('main');
+  assert.match(text, /6 December/); assert.match(text, /Smart drying rack app\s+4,300/); assert.match(text, /141 to 359/); assert.match(text, /No post has been checked yet/);
+  await o.click('main [data-go=connect]'); await o.until(has('main', 'Connect Facebook'));
+});
+
+test('Results: a checked post shows its numbers, its real age, the graph and the note', async (t) => {
+  const o = await open(t, (d) => { d.results.push(checked()); }, { hash: '#results' }), text = await o.text('#cards');
+  assert.match(text, /RFID <b>demo<\/b>/); assert.match(text, /Checked after 5 days/); assert.match(text, /Views\s+2,140/); assert.match(text, /Average watch\s+9\.4 s/); assert.match(text, /Comments\s+0/);
+  assert.match(text, /New followers\s+not available/); assert.match(text, /Four in ten left early/); assert.match(text, /41%/);
+  assert.equal(await o.page.eval("document.querySelectorAll('.plot path.line').length"), 1);
+  await o.page.eval("document.querySelector('.card details').open = true"); assert.match(await o.text('.card details table'), /0 s\s+100%[\s\S]*10 s\s+60%[\s\S]*20 s\s+41%/);
+  await o.page.eval(`(() => { const r = document.querySelector('.plot svg').getBoundingClientRect(); document.querySelector('.plot svg').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + 20 })); })()`);
+  assert.match(await o.text('#tip'), /still watching/);
+});
+
+test('Results: typed numbers and posts without a graph say so plainly', async (t) => {
+  const o = await open(t, (d) => {
+    posted()(d); d.results.push(checked({ id: 'r2', title: 'Photo post', note: null, numbers: { plays: 310, watch: null, follows: null, shares: 3, comments: 2, curve: null, length: null } }));
+  }, { hash: '#foryou' });
+  const form = 'form[data-do="result.type"]'; await o.until(`document.querySelector('${form}')`);
+  await o.fill(`${form} [name=plays]`, '4.3K'); await o.click(`${form} button.go`); await o.until('!document.querySelector(\'form[data-do="result.type"]\')');
+  await o.click('[data-go=results]'); await o.until(has('#cards', 'Photo post'));
+  const text = await o.text('#cards'); assert.match(text, /You typed these in after 3 days/); assert.match(text, /4,300/); assert.equal(await o.page.eval("document.querySelectorAll('.plot').length"), 0);
+});
+
+test('Results: what is coming up, and where the numbers come from', async (t) => {
+  const o = await open(t, (d) => { posted({ postedOn: '2026-12-11', postId: '9' })(d); Object.assign(d.facebook, { state: 'on', page: { id: '100', name: 'RAM e-Solutions' }, checkedAt: at('2026-12-12 10:00').toISOString() }); }, { hash: '#results', fetch: fakeFacebook().fetch });
+  const text = await o.text('#cards'); assert.match(text, /Mon 14 Dec\s+AquaLert[\s\S]*3-day check/); assert.match(await o.text('main'), /RAM e-Solutions/);
+});
+
 // ---------- the 3D office ----------
 const where = (id) => `(() => { const r = document.querySelector('#stage [data-who=${id}]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`;
 
