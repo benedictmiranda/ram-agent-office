@@ -17,6 +17,7 @@ import { createPreview } from './preview.js';
 import { prototypeDir, prototypes } from './prototypes.js';
 import { openStore } from './store.js';
 import { buildView } from './view.js';
+import { startWithWindows } from './windows.js';
 
 const HOME = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -30,14 +31,15 @@ const isOffice = (port) => new Promise((done) => {
 
 const openPage = (url) => spawn('cmd', ['/c', 'start', '', url], { windowsHide: true, stdio: 'ignore', detached: true }).unref();
 
-export async function startOffice({ port = 4310, dataDir = path.join(HOME, 'data'), workDir = path.join(HOME, 'work'), claude = createClaude(), now = () => new Date(), open = openPage, fetch = globalThis.fetch } = {}) {
+export async function startOffice({ port = 4310, dataDir = path.join(HOME, 'data'), workDir = path.join(HOME, 'work'), claude = createClaude(), now = () => new Date(), open = openPage, fetch = globalThis.fetch, startupDir } = {}) {
   // The page's port is also the lock: only one office can hold it.
   let store, office, preview, facebook;
   const watchers = new Set(), tell = () => { for (const fn of watchers) fn(); };
+  const windows = startWithWindows({ folder: startupDir, home: HOME }), press = { 'windows.set': (_, { on }) => { windows.set(!!on); tell(); } };
   const server = createHttp({
     publicDir: path.join(HOME, 'public'), previewPort: () => preview?.address()?.port,
-    picture: () => ({ ...buildView(store, office.running, now()), previews: `http://127.0.0.1:${preview.address().port}` }),
-    press: (name, input) => act(store, name, input, now(), facebook.actions),
+    picture: () => ({ ...buildView(store, office.running, now()), previews: `http://127.0.0.1:${preview.address().port}`, startsWithWindows: windows.on() }),
+    press: (name, input) => act(store, name, input, now(), { ...facebook.actions, ...press }),
     watch: (tell) => { watchers.add(tell); return () => watchers.delete(tell); },
   });
 

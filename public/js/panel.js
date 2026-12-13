@@ -29,6 +29,7 @@ const PANELS = {
         ${row('Wait at this much of the 5-hour limit', 'The rest of your Claude plan stays yours.', number('five', s.limits.five, s.limits.five + '%', 10, 100, 'Wait earlier', 'Wait later'))}
         ${row('Wait at this much of the weekly limit', 'Work goes on after it resets.', number('week', s.limits.week, s.limits.week + '%', 10, 100, 'Wait earlier', 'Wait later'))}`],
       ['routine', `<h3>Every morning</h3>${row('Write the report', 'Around 6:00 AM, if the laptop is on', toggle(s.routines.manager, 'routine.set', 'manager', 'Write a report every morning'))}`],
+      ['windows', `<h3>This laptop</h3>${row('Open the office with Windows', 'It starts in a small window and works by itself. Double-click Start office to see this page.', toggle(v.startsWithWindows, 'windows.set', '', 'Open the office when Windows starts'))}`],
       ['settings', `<h3>About the business</h3><button class="b" data-go="facts">Open the fact sheet</button>`],
     ];
   },

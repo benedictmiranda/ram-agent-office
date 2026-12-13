@@ -11,7 +11,6 @@ export const seed = () => ({
     limits: { five: 60, week: 80 },
     models: { marketing: 'sonnet', prototypes: 'sonnet', manager: 'haiku' },
     factsApproved: null,
-    startWithWindows: false,
   },
   usage: { five: null, week: null, readAt: null },
   routines: { marketing: null, prototypes: null, manager: null, skipped: [] },

@@ -3,7 +3,7 @@ import { PAGES } from './pages.js';
 import { panel } from './panel.js';
 import { $, esc, paint, paintList, say, send, tagHTML, when } from './ui.js';
 
-const ui = { page: 'office', who: null, asking: new Set() };
+const ui = { page: 'office', who: null, asking: new Set(), onBattery: false };
 let view = null, office = null;
 const main = $('main'), aside = $('aside'), whole = $('#whole');
 aside.innerHTML = '<div class="who"></div><div class="scroll"></div><form class="give" data-do="job.add"></form>';
@@ -18,7 +18,7 @@ function side() {
   $('#need').classList.toggle('ok', !count);
   const badge = $('#side nav em'); badge.hidden = !count; badge.textContent = count;
   document.title = `${count ? `(${count}) ` : ''}RAM Agent Office`;
-  paint($('#low'), `<h2>Claude plan used</h2><div class="use">${bar('5 hours', usage.five)}${bar('Week', usage.week)}</div>${saving ? `<p>${esc(saving.text.replace('Waiting', 'Jobs wait'))}, to leave the rest for you.</p>` : usage.readAt ? `<p>Read ${/M$/.test(when(usage.readAt, today)) ? 'at' : 'on'} ${when(usage.readAt, today)}</p>` : ''}
+  paint($('#low'), `${ui.onBattery ? '<p class="battery">On battery. Plug in the laptop so night work can run.</p>' : ''}<h2>Claude plan used</h2><div class="use">${bar('5 hours', usage.five)}${bar('Week', usage.week)}</div>${saving ? `<p>${esc(saving.text.replace('Waiting', 'Jobs wait'))}, to leave the rest for you.</p>` : usage.readAt ? `<p>Read ${/M$/.test(when(usage.readAt, today)) ? 'at' : 'on'} ${when(usage.readAt, today)}</p>` : ''}
     ${lastJobs.length ? `<h2>Last jobs</h2><ul class="jobs">${lastJobs.map((j) => `<li class="${j.state === 'done' ? '' : 'bad'}" title="${esc(j.error ?? j.label)}"><span><b>${esc(j.label)}</b></span><small>${j.state === 'retrying' ? 'trying again' : j.state === 'stuck' ? 'stuck' : when(j.at, today)}</small></li>`).join('')}</ul>` : ''}`);
   document.querySelectorAll('#side [data-go]').forEach((b) => { if (b.dataset.go === ui.page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
 }
@@ -114,6 +114,13 @@ import('./office/office.js').then(({ createOffice }) => {
   office.setActive(ui.page === 'office'); if (ui.who) office.open(ui.who);
   draw();
 }).catch((e) => { office = null; console.info('No 3D office on this laptop:', e.message); });
+
+// ---------- battery ----------
+// Only some browsers can tell. The others never show the notice.
+navigator.getBattery?.().then((battery) => {
+  const look = () => { ui.onBattery = !battery.charging; if (view) side(); };
+  battery.addEventListener('chargingchange', look); look();
+}).catch(() => {});
 
 // ---------- live ----------
 let lost = null;

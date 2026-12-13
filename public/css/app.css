@@ -47,6 +47,7 @@ main:focus-visible { outline: 0 }
 #low { margin-top: auto; padding: 0 6px; font-size: 13px }
 #low h2 { font-size: 13px; font-weight: 600; margin: 16px 0 6px }
 #low p { color: var(--soft); font-size: 12px; margin-top: 5px }
+#low .battery { color: var(--yellow-ink); font-size: 13px; font-weight: 500 }
 .use { display: grid; grid-template-columns: auto 1fr auto; gap: 5px 9px; align-items: center }
 .use u { display: block; height: 6px; border-radius: 3px; background: #dfe5f3; overflow: hidden; text-decoration: none }
 .use u::after { content: ''; display: block; height: 100%; width: var(--v); background: var(--navy); border-radius: 3px }

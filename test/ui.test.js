@@ -1,6 +1,7 @@
 // Drives the real page in a hidden browser, against a real office with made-up records and no Claude.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { openBrowser } from '../server/browser.js';
 import { startOffice } from '../server/main.js';
@@ -13,9 +14,10 @@ after(() => browser.close());
 
 const held = () => { let go; const p = new Promise((_, no) => { go = no; }); p.catch(() => {}); return { claude: { run: () => p, stop() { go(Object.assign(new Error('stopped'), { kind: 'stopped' })); } } }; };
 /** Opens the page on a fresh office. `$`-style helpers run in the page. */
-async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 1440, height = 900, hash = '', three = false, fetch } = {}) {
+async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 1440, height = 900, hash = '', three = false, fetch, before = '' } = {}) {
   const dir = tempDir(), time = { now: at(clock) };
-  const o = await startOffice({ port: 0, dataDir: path.join(dir, 'data'), workDir: path.join(dir, 'work'), claude: held().claude, now: () => time.now, open() {}, fetch });
+  const o = await startOffice({ port: 0, dataDir: path.join(dir, 'data'), workDir: path.join(dir, 'work'), claude: held().claude, now: () => time.now, open() {}, fetch, startupDir: path.join(dir, 'startup') });
+  mkdirSync(path.join(dir, 'startup'));
   o.store.update((d) => {
     const stamp = at('2026-12-12 00:00').toISOString(); d.settings.factsApproved = stamp;
     for (const a of ['marketing', 'prototypes', 'manager']) d.routines[a] = at('2026-12-12 09:00').toISOString();
@@ -26,9 +28,10 @@ async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 
   t.after(async () => { await page.close().catch(() => {}); await o.close(); });
   // Drawing in 3D without a graphics chip is slow, so only the tests about it do.
   if (!three) await page.call('Page.addScriptToEvaluateOnNewDocument', { source: 'HTMLCanvasElement.prototype.getContext = () => null;' });
+  if (before) await page.call('Page.addScriptToEvaluateOnNewDocument', { source: before });
   assert.ok(await page.goto(o.url + hash)); await until(page, 'document.body.dataset.ready');
   return {
-    ...o, page, time,
+    ...o, page, time, dir,
     text: (css) => page.eval(`document.querySelector(${JSON.stringify(css)})?.innerText ?? null`),
     click: (css) => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(css)}); if (!e) throw new Error('not there: ' + ${JSON.stringify(css)}); e.click(); })()`),
     until: (js) => until(page, js),
@@ -178,6 +181,19 @@ test('without Facebook, the numbers can be typed in or skipped', async (t) => {
   await o.until("document.querySelectorAll('form[data-do=\"result.type\"]').length === 1");
   assert.deepEqual([o.store.data.results[0].numbers.plays, o.store.data.results[0].numbers.shares, o.store.data.results[0].numbers.follows], [4300, 12, null]);
   await o.click('[data-do="result.skip"]'); await o.until(has('#need', 'Nothing needs you'));
+});
+
+test('the Manager has a switch for opening the office with Windows, off until pressed', async (t) => {
+  const o = await open(t), files = () => readdirSync(path.join(o.dir, 'startup')), sw = 'aside [data-do="windows.set"]', is = (on) => `document.querySelector('${sw}')?.getAttribute('aria-checked') === '${on}'`;
+  await o.click('[data-who=manager]'); await o.until(is(false)); assert.deepEqual(files(), []);
+  await o.click(sw); await o.until(is(true)); assert.deepEqual(files(), ['RAM Agent Office.cmd']);
+  await o.click(sw); await o.until(is(false)); assert.deepEqual(files(), []);
+});
+
+test('on battery the menu says so, and stops saying it when plugged in', async (t) => {
+  const o = await open(t, () => {}, { before: "{ const b = new EventTarget(); b.charging = true; window.plug = (v) => { b.charging = v; b.dispatchEvent(new Event('chargingchange')); }; Navigator.prototype.getBattery = async () => b; }" });
+  assert.ok(!/battery/i.test(await o.text('#side')));
+  await o.page.eval('plug(false)'); await o.until(has('#low', 'On battery')); await o.page.eval('plug(true)'); await o.until(`!(${has('#low', 'On battery')})`);
 });
 
 // ---------- Results ----------
