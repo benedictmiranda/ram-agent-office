@@ -85,6 +85,7 @@ const ACTIONS = {
     q.answer = words(text, 'Write your answer first.');
     addJob(d, { agent: q.agent, kind: 'answer', title: `Use your answer: ${titled(q.text)}`.slice(0, 80), text: `Question: ${q.text}\nAnswer: ${q.answer}`, ref: q.ref }, now);
   },
+  'question.skip'(d, { id }) { const q = find(d.questions, id); if (q.answer !== null) no('You already answered this one.'); q.answer = ''; },
   'answer.read'(d, { id }) { find(d.answers, id).read = true; },
   'report.open'(d, { id }) { find(d.reports, id).opened = true; },
 

@@ -17,7 +17,7 @@ Rules for everyone here:
 - Write to the owner in plain, simple English with short sentences.`;
 
 const FIRST = { change: 0, answer: 0, task: 1, routine: 2 };
-const RETRY_AFTER = 5 * 60e3, KEEP_JOBS = 400;
+const RETRY_AFTER = 5 * 60e3, JOB_TIME = 20 * 60e3, KEEP_JOBS = 400;
 
 export function addJob(data, { agent, kind, title, text = null, ref = null }, now) {
   const job = { id: newId('job'), agent, kind, title, text, ref, state: 'waiting', tries: 0, notBefore: null, createdAt: now.toISOString(), startedAt: null, endedAt: null, error: null, subject: null, tokens: 0, result: null };
@@ -53,19 +53,20 @@ export function createOffice({ store, agents, claude, checkPage, now = () => new
 
   async function run(id) {
     store.update(() => { const j = find(id); Object.assign(j, { state: 'running', startedAt: now().toISOString(), tries: j.tries + 1, error: null, notBefore: null }); });
-    const job = find(id), dir = path.join(workDir, `${id}-${job.tries}`);
+    const job = find(id), began = now(), dir = path.join(workDir, newId(id));
     running = { id, agent: job.agent, title: job.title, subject: null, activity: null };
     tell();
-    let tokens = 0;
+    let tokens = 0, asked = false;
     const ctx = {
       store, now, dir, checkPage,
       subject(text) { running.subject = text; tell(); },
       activity(text) { running.activity = text; tell(); },
       async claude(options) {
         const g = gate(store.data.usage, store.data.settings.limits, now());
-        if (!g.open) throw new JobError('limit', null, g.until);
+        if (!g.open && !asked) throw new JobError('limit', null, g.until); // a job that already started may finish
+        asked = true;
         const r = await claude.run({
-          cwd: dir, model: store.data.settings.models[job.agent], onActivity: ctx.activity,
+          cwd: dir, model: store.data.settings.models[job.agent], onActivity: ctx.activity, timeoutMs: Math.max(1, JOB_TIME - (now() - began)),
           onUsage: (u) => store.update((d) => { for (const k of ['five', 'week']) if (u[k]) d.usage[k] = u[k]; d.usage.readAt = now().toISOString(); }),
           ...options, system: `${RULES}\n\n${options.system ?? ''}`,
         });

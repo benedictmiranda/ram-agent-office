@@ -51,17 +51,22 @@ export async function startOffice({ port = 4310, dataDir = path.join(HOME, 'data
   }
 
   const real = server.address().port, url = `http://127.0.0.1:${real}/`;
-  store = openStore(dataDir, seed);
-  if (!store.facts()) store.saveFacts(readFileSync(path.join(HOME, 'starter', 'facts.md'), 'utf8'));
-  rmSync(workDir, { recursive: true, force: true }); // unfinished work from a shutdown; the job itself goes back in line
+  try { await openUp(); } catch (e) { preview?.close(); await server.shut(); throw e; } // never leave it half open
 
-  preview = createPreview((id) => { const idea = store.data.ideas.find((i) => i.id === id && i.version); return idea ? prototypeDir(store, idea) : null; });
-  await listen(preview, port ? port + 1 : 0);
-  office = createOffice({ store, claude, checkPage, now, workDir, agents: { marketing, prototypes, manager } });
-  store.onChange(tell); office.onActivity(tell);
-  facebook = connection({ store, fetch, now });
-  office.start(); facebook.start();
-  open(url);
+  async function openUp() {
+    store = openStore(dataDir, seed);
+    if (!store.facts()) store.saveFacts(readFileSync(path.join(HOME, 'starter', 'facts.md'), 'utf8'));
+    // Unfinished work from a shutdown. The job itself goes back in line.
+    try { rmSync(workDir, { recursive: true, force: true }); } catch { /* still in use by a leftover program; every job gets a new folder, so it does no harm */ }
+
+    preview = createPreview((id) => { const idea = store.data.ideas.find((i) => i.id === id && i.version); return idea ? prototypeDir(store, idea) : null; });
+    await listen(preview, port ? port + 1 : 0).catch(() => listen(preview, 0)); // the page is told which port it is
+    office = createOffice({ store, claude, checkPage, now, workDir, agents: { marketing, prototypes, manager } });
+    store.onChange(tell); office.onActivity(tell);
+    facebook = connection({ store, fetch, now });
+    office.start(); facebook.start();
+    open(url);
+  }
 
   return {
     url, store, office, port: real, previewPort: preview.address().port, address: server.address().address,

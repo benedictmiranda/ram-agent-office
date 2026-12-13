@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { startOffice } from '../server/main.js';
 import { at, draft, tempDir } from './helpers.js';
@@ -93,4 +93,32 @@ test('if another program uses the port, it says so', async (t) => {
   const other = http.createServer((_, res) => res.end('hi')).listen(0, '127.0.0.1'); await new Promise((r) => other.on('listening', r)); t.after(() => other.close());
   const dir = tempDir();
   await assert.rejects(startOffice({ port: other.address().port, dataDir: path.join(dir, 'data'), workDir: dir, claude: quiet, open() {} }), /Another program is using/);
+});
+
+test('the office opens even when another program has the port for previews', async (t) => {
+  const other = http.createServer((_, res) => res.end('hi')).listen(0, '127.0.0.1'); await new Promise((r) => other.on('listening', r)); t.after(() => other.close());
+  const taken = other.address().port, o = await office(t, { port: taken - 1 });
+  assert.notEqual(o.previewPort, taken); assert.equal((await live(o)).previews, `http://127.0.0.1:${o.previewPort}`);
+});
+
+test('the office opens even when a leftover program still uses a work folder', async (t) => {
+  const dir = tempDir(), work = path.join(dir, 'work'), left = path.join(work, 'job-1'); mkdirSync(left, { recursive: true });
+  const busy = spawn(process.execPath, ['-e', "console.log('here'); setTimeout(() => {}, 20000)"], { cwd: left, windowsHide: true }); t.after(() => busy.kill());
+  await new Promise((r) => busy.stdout.once('data', r));
+  const o = await office(t, { workDir: work }); assert.equal((await ask(o, '/')).status, 200);
+});
+
+test('when opening fails, nothing is left half open', async () => {
+  const dir = tempDir(), notAFolder = path.join(dir, 'data'); writeFileSync(notAFolder, 'x');
+  const probe = http.createServer().listen(0, '127.0.0.1'); await new Promise((r) => probe.on('listening', r)); const { port } = probe.address(); await new Promise((r) => probe.close(r));
+  await assert.rejects(startOffice({ port, dataDir: notAFolder, workDir: path.join(dir, 'work'), claude: quiet, open() {} }));
+  const again = http.createServer(); await new Promise((r, no) => { again.once('error', no); again.listen(port, '127.0.0.1', r); }); await new Promise((r) => again.close(r));
+});
+
+test('a page that connects right after a change does not hide it from the others', async (t) => {
+  const o = await office(t); await live(o);
+  let seen = false; const first = live(o, (v) => v.plan.some((p) => p.title === 'Bago')).then(() => { seen = true; }); await new Promise((r) => setTimeout(r, 200));
+  o.store.update((d) => { d.topics.push({ id: 'new', title: 'Bago', line: null, from: 'owner', gone: false }); });
+  assert.ok((await live(o)).plan.some((p) => p.title === 'Bago'));
+  await Promise.race([first, new Promise((r) => setTimeout(r, 2000))]); assert.ok(seen, 'the first page was told too');
 });

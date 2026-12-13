@@ -196,6 +196,20 @@ test('on battery the menu says so, and stops saying it when plugged in', async (
   await o.page.eval('plug(false)'); await o.until(has('#low', 'On battery')); await o.page.eval('plug(true)'); await o.until(`!(${has('#low', 'On battery')})`);
 });
 
+test('a question can be skipped', async (t) => {
+  const o = await open(t, (d) => { waiting(d); d.questions.push({ id: 'q1', agent: 'marketing', ref: 'draft-1', text: 'Ilang watts?', answer: null, at: '' }); }, { hash: '#foryou' });
+  await o.click('[data-do="question.skip"]'); await o.until(`!document.querySelector('[data-key="question.answer:q1"]')`);
+  assert.equal(o.store.data.jobs.length, 0); assert.match(await o.text('#need'), /1 thing needs/);
+});
+
+test('many open tabs never block the one in front', async (t) => {
+  const o = await open(t), hidden = "Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: () => !window.front }); HTMLCanvasElement.prototype.getContext = () => null;", tabs = [];
+  t.after(() => Promise.all(tabs.map((p) => p.close().catch(() => {}))));
+  for (let i = 0; i < 6; i++) { const p = await browser.page(); tabs.push(p); await p.call('Page.addScriptToEvaluateOnNewDocument', { source: hidden }); await p.goto(o.url, 3000); await until(p, 'document.body.dataset.ready'); }
+  await o.page.call('Page.bringToFront'); await o.click('[data-go=plan]'); await o.fill('[name=title]', 'Bagong idea'); await o.click('form[data-do="topic.add"] button'); await o.until(has('#cards', 'Bagong idea'));
+  const last = tabs[5]; await last.eval("window.front = true; document.dispatchEvent(new Event('visibilitychange')); document.querySelector('[data-go=plan]').click()"); await until(last, has('#cards', 'Bagong idea'));
+});
+
 // ---------- Results ----------
 const checked = (more = {}) => ({ id: 'r1', draftId: null, postId: '1', title: 'RFID <b>demo</b>', postedOn: '2026-12-07', checkedOn: '2026-12-12', source: 'facebook', note: 'Four in ten left early.', noNumbers: false,
   numbers: { plays: 2140, watch: 9.4, follows: null, shares: 14, comments: 0, curve: [1, 0.8, 0.6, 0.5, 0.41], length: 20 }, ...more });
@@ -270,4 +284,9 @@ test('3D: opened on another page, the tags are already in their places behind it
 test('3D: a laptop that can not draw it still gets the list of agents', async (t) => {
   const o = await open(t, waiting);
   await o.until(has('#plain', 'A post needs your yes')); await o.click('#plain [data-who=marketing]'); await o.until(has('aside', 'Tumataas ang tubig'));
+});
+
+test('Results: a post past its third day says it waits for its numbers', async (t) => {
+  const o = await open(t, posted({ postedOn: '2026-12-07' }), { hash: '#results' });
+  assert.match(await o.text('#cards'), /Thu 10 Dec\s+AquaLert[\s\S]*Waiting for its numbers/);
 });

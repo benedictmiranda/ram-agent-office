@@ -4,6 +4,12 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFil
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 
+const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** Antivirus or Windows search can hold a file for a moment, so try for up to 3 seconds. */
+function patiently(fn) {
+  for (let tries = 1; ; tries++) try { return fn(); } catch (e) { if (tries >= 60 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e; nap(50); }
+}
+
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 /** Saved values win; anything the saved file doesn't have yet gets its starting value. */
@@ -14,10 +20,17 @@ function withDefaults(saved, start) {
   return out;
 }
 
+/** Writes beside the file first, so a shutdown in the middle never leaves half a record. The one before is kept as .bak. */
+function replace(file, text) {
+  patiently(() => writeFileSync(file + '.tmp', text));
+  patiently(() => { if (existsSync(file)) copyFileSync(file, file + '.bak'); });
+  patiently(() => renameSync(file + '.tmp', file));
+}
+
 function read(file) {
   for (const from of [file, file + '.bak']) {
     if (!existsSync(from)) continue;
-    const text = readFileSync(from, 'utf8');
+    const text = patiently(() => readFileSync(from, 'utf8'));
     try { return JSON.parse(text); } catch { if (from === file) renameSync(file, file + '.broken'); }
   }
   return undefined;
@@ -31,9 +44,7 @@ export function openStore(dir, seed = () => ({})) {
 
   function save(name, text) {
     const file = fileOf(name);
-    writeFileSync(file + '.tmp', text);
-    if (existsSync(file)) copyFileSync(file, file + '.bak');
-    renameSync(file + '.tmp', file);
+    replace(file, text);
     written[name] = text;
   }
 
@@ -60,9 +71,7 @@ export function openStore(dir, seed = () => ({})) {
     /** The fact sheet, a plain text file the owner can also open themselves. */
     facts() { return existsSync(factsFile) ? readFileSync(factsFile, 'utf8') : ''; },
     saveFacts(text) {
-      writeFileSync(factsFile + '.tmp', text);
-      if (existsSync(factsFile)) copyFileSync(factsFile, factsFile + '.bak');
-      renameSync(factsFile + '.tmp', factsFile);
+      replace(factsFile, text);
       for (const tell of listeners) tell();
     },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },

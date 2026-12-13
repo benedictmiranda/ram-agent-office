@@ -123,18 +123,25 @@ navigator.getBattery?.().then((battery) => {
 }).catch(() => {});
 
 // ---------- live ----------
-let lost = null;
+// Only a tab you can see stays connected. Browsers allow six connections to one address, so a few forgotten tabs
+// would block the one in front. A hidden tab looks once a minute, for the number in its title.
+let live = null, lost = null, later = null;
+const rest = () => { live?.close(); live = null; clearTimeout(later); later = setTimeout(listen, 60e3); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (view) rest(); } else if (!live) listen(); });
+
 function listen() {
-  const live = new EventSource('/api/live');
+  clearTimeout(later); live?.close();
+  live = new EventSource('/api/live');
   live.onmessage = (e) => {
     clearTimeout(lost); lost = null; $('#closed').hidden = true;
     const first = !view; view = JSON.parse(e.data);
     if (first && PAGES[location.hash.slice(1)]) go(location.hash.slice(1)); else draw();
     document.body.dataset.ready = '1';
+    if (document.hidden) rest();
   };
   live.onerror = () => {
     lost ??= setTimeout(() => { $('#closed').hidden = false; }, 1500);
-    if (live.readyState === EventSource.CLOSED) setTimeout(listen, 3000); // the browser gave up, so keep asking
+    if (live?.readyState === EventSource.CLOSED) later = setTimeout(listen, 3000); // the browser gave up, so keep asking
   };
 }
 listen();

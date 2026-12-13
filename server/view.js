@@ -29,7 +29,10 @@ export function forYou(data, now) {
   for (const i of data.ideas) if (i.state === 'review' && !changing(data, i.id)) add('idea', 'prototypes', `Prototypes finished: ${i.title}`, { id: i.id, idea: i });
   const ideas = data.ideas.filter((i) => i.state === 'suggested');
   if (ideas.length) add('pick', 'prototypes', 'Prototypes has new ideas for you to pick from', { ideas });
-  for (const q of data.questions) if (q.answer === null) add('question', q.agent, `${NAMES[q.agent]} asks: ${q.text}`, { id: q.id, text: q.text, about: [...data.drafts, ...data.ideas].find((x) => x.id === q.ref)?.title ?? null });
+  for (const q of data.questions) if (q.answer === null) {
+    const about = [...data.drafts, ...data.ideas].find((x) => x.id === q.ref);
+    if (!['posted', 'thrown'].includes(about?.state)) add('question', q.agent, `${NAMES[q.agent]} asks: ${q.text}`, { id: q.id, text: q.text, about: about?.title ?? null });
+  }
   const fb = data.facebook;
   if (fb.state === 'confirm') add('confirm', 'manager', fb.pages.length > 1 ? 'Which Facebook page is yours?' : `Is ${fb.pages[0]?.name} your page?`, { pages: fb.pages });
   if (fb.state === 'expired') add('reconnect', 'manager', 'Facebook needs to be connected again', { why: fb.why });

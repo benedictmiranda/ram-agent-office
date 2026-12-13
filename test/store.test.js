@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { newId, openStore } from '../server/store.js';
 import { seed } from '../starter/seed.js';
 import { tempDir } from './helpers.js';
@@ -62,4 +63,13 @@ test('the fact sheet is a plain file the owner can open, and saving it tells lis
   store.saveFacts('# RAM e-Solutions\nTalavera ₱');
   assert.equal(store.facts(), '# RAM e-Solutions\nTalavera ₱'); assert.equal(told, 1);
   assert.equal(readFileSync(path.join(dir, 'facts.md'), 'utf8'), '# RAM e-Solutions\nTalavera ₱');
+});
+
+test('a file that another program holds for a moment is still saved', async () => {
+  const dir = tempDir(), store = openStore(dir, seed), file = path.join(dir, 'settings.json');
+  const holder = spawn('powershell.exe', ['-NoProfile', '-Command', `$f = [IO.File]::Open('${file}', 'Open', 'Read', 'Read'); [Console]::Out.WriteLine('held'); Start-Sleep -Milliseconds 700; $f.Close()`], { windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((r) => holder.stdout.once('data', r));
+  store.update((d) => { d.settings.nightly = 7; });
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).nightly, 7);
+  await new Promise((r) => (holder.exitCode === null ? holder.once('exit', r) : r()));
 });

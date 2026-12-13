@@ -97,7 +97,8 @@ const short = (title) => { const name = title.split(':')[0]; return name.length 
 export const marketing = {
   async run(ctx, job) {
     const { store } = ctx, { data } = store;
-    const ref = job.ref ? data.drafts.find((d) => d.id === job.ref) ?? null : null;
+    // A post that is already up, or thrown away, is never rewritten.
+    const ref = (job.ref && data.drafts.find((d) => d.id === job.ref && !['posted', 'thrown'].includes(d.state))) || null;
     const topic = job.kind === 'routine' ? nextTopic(data) : null;
     ctx.subject(short(ref?.title ?? topic?.title ?? job.title));
 

@@ -34,7 +34,7 @@ const CARDS = {
   draft: (c, v, ui) => draftCard(c.draft, v, ui),
   idea: (c, v, ui) => ideaCard(c.idea, v, ui),
   pick: (c) => `${from('prototypes', 'Prototypes: which one next?')}<ul>${c.ideas.map((i) => `<li><span><b>${esc(i.title)}</b><br>${esc(i.purpose)}</span>${button('idea.pick', i.id, 'Pick')}</li>`).join('')}</ul><div class="acts">${button('idea.none', '', 'None of these')}</div>`,
-  question: (c) => `${from(c.agent, `${c.agent === 'marketing' ? 'Marketing' : 'Prototypes'}: one question`)}${c.about ? `<p class="muted">About: ${esc(c.about)}</p>` : ''}<p>${esc(c.text)}</p>${ask({ act: 'question.answer', id: c.id, field: 'text', label: 'Your answer', said: 'Sent. It gets used in the next job.' })}`,
+  question: (c) => `${from(c.agent, `${c.agent === 'marketing' ? 'Marketing' : 'Prototypes'}: one question`)}${c.about ? `<p class="muted">About: ${esc(c.about)}</p>` : ''}<p>${esc(c.text)}</p>${ask({ act: 'question.answer', id: c.id, field: 'text', label: 'Your answer', said: 'Sent. It gets used in the next job.' })}<div class="acts">${button('question.skip', c.id, 'Skip this question')}</div>`,
   answer: (c) => `${from(c.agent, esc(c.title))}<p class="note pre">${esc(c.text)}</p><div class="acts">${button('answer.read', c.id, 'Got it')}</div>`,
   numbers: (c) => `${from('marketing', `Marketing needs the numbers for: ${esc(c.title)}`)}<p>You posted it on ${longDay(c.postedOn)}. Open the post on Facebook, look at its insights, and type what you see. Leave the rest blank.</p>${numbersForm(c.id)}`,
   confirm: (c) => pageCard(c.pages),
@@ -127,7 +127,7 @@ export function results(v) {
       ['reels', `<h2>${notes ? 'Reels with real people get about ten times the views' : 'Your latest reels'}</h2><p class="cap">${notes ? `Views on your Facebook Reels tab, from your own notes of ${longDay(reels.asOf)}.` : `Views so far, read from Facebook on ${longDay(reels.asOf)}.`}</p>${bars(reels.items, reels.range)}`],
       ['checked', `<h2>Checked after 3 days</h2>${v.results.length ? '' : '<p class="cap">No post has been checked yet. After you post one and press "I posted it", its numbers show here three days later.</p>'}`],
       ...v.results.map((r) => [`result:${r.id}`, resultCard(r)]),
-      ['coming', v.coming.length ? `<h2>Coming up</h2><ul class="days">${v.coming.map((c) => `<li><time>${shortDay(c.checkOn)}</time><span>${esc(c.title)}</span><span class="st">3-day check</span></li>`).join('')}</ul>` : ''],
+      ['coming', v.coming.length ? `<h2>Coming up</h2><ul class="days">${v.coming.map((c) => `<li><time>${shortDay(c.checkOn)}</time><span>${esc(c.title)}</span><span class="st">${c.checkOn < v.today ? 'Waiting for its numbers' : '3-day check'}</span></li>`).join('')}</ul>` : ''],
     ],
   };
 }

@@ -22,8 +22,8 @@ function readBody(req) {
  * @param press runs one of the owner's actions
  */
 export function createHttp({ publicDir, picture, watch, press, previewPort }) {
-  const pages = new Set();
-  let last = '', planned = null;
+  const pages = new Map(); // each open page, and the last picture it got
+  let planned = null;
 
   const server = http.createServer(async (req, res) => {
     const { port } = server.address(), url = req.url.split('?')[0];
@@ -71,27 +71,25 @@ export function createHttp({ publicDir, picture, watch, press, previewPort }) {
   const withoutTime = (text) => text.replace(/^\{"now":"[^"]*"/, '{');
   function join(req, res) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-    const now = draw(); last = withoutTime(now);
+    const now = draw();
     res.write(`data: ${now}\n\n`);
-    pages.add(res);
+    pages.set(res, withoutTime(now));
     req.on('close', () => pages.delete(res));
   }
   function send() {
     planned = null;
     if (!pages.size) return;
     const now = draw(), same = withoutTime(now);
-    if (same === last) return;
-    last = same;
-    for (const page of pages) page.write(`data: ${now}\n\n`);
+    for (const [page, last] of pages) if (same !== last) { pages.set(page, same); page.write(`data: ${now}\n\n`); }
   }
   const stopWatching = watch(() => { planned ??= setTimeout(send, 60); });
   let minute, beat;
   server.once('listening', () => { // not before: if the port is taken, nothing may keep this program open
     minute = setInterval(send, 15e3); // "Off duty until" and the place change with the clock
-    beat = setInterval(() => { for (const page of pages) page.write(': here\n\n'); }, 5e3);
+    beat = setInterval(() => { for (const page of pages.keys()) page.write(': here\n\n'); }, 5e3);
   });
 
   server.on('close', () => { stopWatching(); clearInterval(minute); clearInterval(beat); clearTimeout(planned); });
-  server.shut = () => new Promise((done) => { for (const page of pages) page.end(); server.close(done); server.closeAllConnections(); });
+  server.shut = () => new Promise((done) => { for (const page of pages.keys()) page.end(); server.close(done); server.closeAllConnections(); });
   return server;
 }

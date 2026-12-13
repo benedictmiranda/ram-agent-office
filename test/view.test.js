@@ -104,3 +104,10 @@ test('the list of last jobs is short, newest first, with failures marked', () =>
   const { lastJobs } = view(store);
   assert.equal(lastJobs.length, 5); assert.deepEqual([lastJobs[0].label, lastJobs[0].state], ['T8 post', 'stuck']);
 });
+
+test('a question is not asked anymore once its post is up or thrown away', () => {
+  for (const [state, shown] of [['waiting', true], ['ready', true], ['posted', false], ['thrown', false]]) {
+    const store = testStore((d) => { d.drafts.push(draft({ id: 'a', state, postedOn: state === 'posted' ? '2026-12-12' : null })); d.questions.push({ id: 'q', agent: 'marketing', ref: 'a', text: 'Ilang watts?', answer: null }); });
+    assert.equal(buildView(store, null, at('2026-12-12 10:20')).forYou.some((c) => c.type === 'question'), shown, state);
+  }
+});

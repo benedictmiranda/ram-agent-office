@@ -121,3 +121,13 @@ test('the name tag gets a short name that never stops in the middle of a word', 
   assert.deepEqual(said, ['Sumulat ng post tungkol sa mabagal na…']);
   assert.match(ctx.asked[0].system, /"film" and "why" are notes to the owner, in plain English/); assert.match(ctx.asked[0].system, /safe for anyone to try/);
 });
+
+test('an answer that comes after the post went up leaves the post as it is', async () => {
+  for (const state of ['posted', 'thrown']) {
+    const store = testStore((d) => { d.drafts.push(draft({ state, postedOn: state === 'posted' ? '2026-12-11' : null })); });
+    const ctx = testCtx(store, [answer({ kind: 'answer', draft: null, answer: 'I will use it in the next post.' })]);
+    await marketing.run(ctx, job({ kind: 'answer', ref: 'draft-1', text: 'Question: Ilang watts?\nAnswer: 200' }));
+    assert.equal(store.data.drafts.length, 1); assert.equal(store.data.drafts[0].state, state); assert.equal(store.data.drafts[0].text, draft().text);
+    assert.equal(store.data.answers[0].text, 'I will use it in the next post.');
+  }
+});

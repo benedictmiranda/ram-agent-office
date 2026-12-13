@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { JobError } from '../server/claude.js';
 import { addJob, createOffice } from '../server/office.js';
 import { at, tempDir, testStore } from './helpers.js';
@@ -125,4 +127,23 @@ test('tokens, usage and live activity are recorded', async () => {
   assert.equal(o.store.data.usage.five.pct, 12); assert.equal(o.store.data.usage.readAt, at('2026-12-12 10:00').toISOString());
   assert.ok(seen.some((s) => s?.[0] === 'the AquaLert post' && s[1] === 'Writing a.html'));
   assert.equal(o.office.running, null);
+});
+
+test('a job that already started may finish when the limit is reached between its steps', async () => {
+  const o = setup({ run: async (ctx) => { await ctx.claude({}); ctx.store.update((d) => { d.usage = full(75); }); await ctx.claude({}); return { done: 'ok' }; } });
+  o.add('prototypes', 'task', 't1'); await o.all();
+  assert.equal(o.job('t1').state, 'done'); assert.equal(o.job('t1').tokens, 200);
+});
+
+test('a whole job gets 20 minutes, however many times it asks Claude', async () => {
+  const limits = [], o = setup({ run: async (ctx) => { await ctx.claude({}); o.clock.now = new Date(+o.clock.now + 12 * 60e3); await ctx.claude({}); return { done: 'ok' }; } });
+  o.claude.run = async ({ timeoutMs }) => { limits.push(timeoutMs / 60e3); return { output: {}, tokens: 1 }; };
+  o.add('prototypes', 'task', 't1'); await o.all(); assert.deepEqual(limits, [20, 8]);
+});
+
+test('a job never starts with files left over from an earlier try', async () => {
+  const seen = [], o = setup({ run: async (ctx) => { seen.push({ dir: ctx.dir, files: readdirSync(ctx.dir) }); if (seen.length === 1) throw new JobError('stopped'); return { done: 'ok' }; } });
+  o.add('prototypes', 'task', 't1'); o.office.tick(); await o.office.idle();
+  mkdirSync(seen[0].dir, { recursive: true }); writeFileSync(path.join(seen[0].dir, 'half.html'), 'x');
+  await o.all(); assert.equal(seen.length, 2); assert.deepEqual(seen[1].files, []);
 });
