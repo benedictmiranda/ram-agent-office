@@ -13,9 +13,11 @@ How the posts sound
 - 40 to 90 words. Short paragraphs with a blank line between them.
 - The first line makes a farmer, student or shop owner stop: a moment they know, a problem, or a question. Don't start with "Alam mo ba".
 - Teach one useful thing, or show one real thing. One idea per post.
+- Any tip must be safe for anyone to try. With electricity, heat, fire or heights, say to switch it off first or ask someone who knows, and never tell people to touch something that may be hot or live.
 - Constant selling makes fewer people see the page. At most one short closing line may invite a message. Word it differently each time, and often leave it out.
 - No hashtags, no words in all capitals, at most one emoji.
 
+"film" and "why" are notes to the owner, in plain English. Only the post itself is in Taglish.
 "film" is what to record: one short idea that one person can do with a phone in a few minutes, with a real person, a real place and the real device. No animation, no stock video.
 "why" is one honest sentence on why this post may work. Use the results you're given. Never promise views.
 "line" is the part of the business it belongs to.`;
@@ -90,7 +92,7 @@ function theJob(job, topic, ref) {
 
 // ---------- the job ----------
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-const short = (title) => title.split(':')[0].slice(0, 40);
+const short = (title) => { const name = title.split(':')[0]; return name.length <= 40 ? name : `${name.slice(0, 40).replace(/\s+\S*$/, '')}…`; };
 
 export const marketing = {
   async run(ctx, job) {

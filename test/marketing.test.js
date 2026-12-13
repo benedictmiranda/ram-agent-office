@@ -114,3 +114,10 @@ test('the Plan gives each topic the next free posting day', () => {
   assert.deepEqual(plan.map((p) => [p.day, p.topic.id, p.draft?.id ?? null]), [['2026-12-16', 'topic-start-2', 'r'], ['2026-12-18', 'topic-start-4', null], ['2026-12-21', 'topic-start-5', null], ['2026-12-23', 'topic-start-6', null]]);
   assert.equal(planDays(data, '2026-12-17')[0].day, '2026-12-18', 'a missed day moves to the next posting day');
 });
+
+test('the name tag gets a short name that never stops in the middle of a word', async () => {
+  const store = testStore(), said = [], ctx = testCtx(store, [answer()]); ctx.subject = (s) => said.push(s);
+  await marketing.run(ctx, job({ kind: 'task', text: 'x', title: 'Sumulat ng post tungkol sa mabagal na Wi-Fi sa bahay tuwing gabi' }));
+  assert.deepEqual(said, ['Sumulat ng post tungkol sa mabagal na…']);
+  assert.match(ctx.asked[0].system, /"film" and "why" are notes to the owner, in plain English/); assert.match(ctx.asked[0].system, /safe for anyone to try/);
+});
