@@ -34,7 +34,7 @@ async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 
     ...o, page, time, dir,
     text: (css) => page.eval(`document.querySelector(${JSON.stringify(css)})?.innerText ?? null`),
     click: (css) => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(css)}); if (!e) throw new Error('not there: ' + ${JSON.stringify(css)}); e.click(); })()`),
-    until: (js) => until(page, js),
+    until: (js, ms) => until(page, js, ms),
     fill: (css, value) => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(css)}); e.focus(); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`),
   };
 }
@@ -251,20 +251,49 @@ const where = (id) => `(() => { const r = document.querySelector('#stage [data-w
 test('3D: every agent has a tag with its real state, and scenery has none', async (t) => {
   const o = await open(t, waiting, { three: true }); await o.until(`document.querySelector('#stage canvas')`);
   assert.match(await o.text('#stage [data-who=marketing]'), /Marketing\s*A post needs your yes/); assert.match(await o.text('#stage [data-who=manager]'), /Off duty until 6:00 AM/);
-  assert.equal(await o.page.eval(`document.querySelectorAll('#stage .tag:not(.empty)').length`), 3); assert.equal(await o.page.eval(`document.querySelectorAll('#stage .tag.empty').length`), 4);
+  assert.equal(await o.page.eval(`document.querySelectorAll('#stage .tag:not(.empty):not(.dog)').length`), 3); assert.equal(await o.page.eval(`document.querySelectorAll('#stage .tag.dog').length`), 1, 'Kal has the only other tag'); assert.equal(await o.page.eval(`document.querySelectorAll('#stage .tag.empty').length`), 4);
   o.store.update((d) => { d.drafts[0].state = 'ready'; }); await o.until(has('#stage [data-who=marketing]', 'Off duty'));
   await o.click('#stage [data-who=shop]'); await o.until(has('aside', 'Nobody works here yet'));
 });
 
-test('3D: at the desk with work, at the court by day, in bed at night', async (t) => {
-  const o = await open(t, waiting, { three: true }); await o.until(`document.querySelector('#stage canvas') && document.querySelector('#stage [data-who=marketing]').dataset.place`);
-  const place = (id) => o.page.eval(`document.querySelector('#stage [data-who=${id}]').dataset.place`), leftOf = (a, b) => o.until(`${where(a)}[0] < ${where(b)}[0]`);
-  assert.deepEqual([await place('marketing'), await place('prototypes')], ['desk', 'court']);
-  await leftOf('prototypes', 'marketing'); // the court is to the left of the office
-  o.time.now = at('2026-12-12 23:30'); o.store.update((d) => { d.drafts[0].state = 'ready'; });
-  await o.until(`document.querySelector('#stage [data-who=marketing]').dataset.place === 'bed'`);
-  await leftOf('shop', 'marketing'); // the bedroom is to the right of the desks
-  assert.equal(await o.page.eval(`document.body.classList.contains('night')`), true);
+const there = (o, id) => o.page.eval(`window.__office?.where(${JSON.stringify(id)})`);
+const ready = (id) => `window.__office?.where('${id}')`;
+
+test('3D: a person with a job is at the desk when the page opens', async (t) => {
+  const o = await open(t, (d) => { waiting(d); d.usage.five.pct = 5; }, { three: true });
+  await o.page.eval(`fetch('/api/do', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'job.add', input: { agent: 'prototypes', text: 'Gawing asul' } }) }).then((r) => r.json())`);
+  await o.until(has('#stage [data-who=prototypes]', 'Working on'));
+  assert.ok(await o.page.goto(o.url)); await o.until(ready('prototypes'), 30000);
+  assert.deepEqual([(await there(o, 'prototypes')).at, (await there(o, 'prototypes')).doing], ['desk', 'build']);
+  assert.notEqual((await there(o, 'manager')).at, 'desk', 'the others are not made to sit');
+});
+
+test('3D: at night they are in bed, even one who needs you, and the light follows the clock', async (t) => {
+  const o = await open(t, waiting, { three: true, clock: '2026-12-12 23:30' }); await o.until(ready('manager'), 30000);
+  for (const id of ['manager', 'marketing', 'prototypes']) { const p = await there(o, id); assert.deepEqual([p.at, p.asleep], ['bed', true], id); }
+  assert.match(await o.text('#stage [data-who=marketing]'), /A post needs your yes/); assert.equal(await o.page.eval(`document.body.classList.contains('night')`), true);
+});
+
+test('3D: by day an off-duty person walks about, and clicking them opens the panel and follows them', async (t) => {
+  const o = await open(t, waiting, { three: true }); await o.until(ready('manager'), 30000);
+  const first = await there(o, 'manager');
+  await o.until(`Math.hypot(__office.where('manager').x - ${first.x}, __office.where('manager').z - ${first.z}) > 1`, 60000);
+  await o.click('#stage [data-who=manager]'); await o.until(has('aside', 'Manager'));
+  const inView = `(() => { const r = document.querySelector('#stage [data-who=manager]').getBoundingClientRect(); return r.x > 262 && r.right < innerWidth - 400 && r.y > 0 && r.bottom < innerHeight; })()`;
+  await o.until(inView, 20000); await new Promise((r) => setTimeout(r, 4000)); await o.until(inView, 20000);
+});
+
+test('3D: Kal has a tag and the roof can go on, and neither opens a panel', async (t) => {
+  const o = await open(t, () => {}, { three: true }); await o.until(`document.querySelector('#stage .tag.dog')`, 30000);
+  assert.match(await o.text('#stage .tag.dog'), /Kal\s*(Dog|Asleep)/);
+  await o.click('#stage .tag.dog'); await o.until(`!document.querySelector('#whole').hidden`); assert.equal(await o.page.eval(`document.querySelector('aside').classList.contains('shut')`), true);
+  assert.equal(await o.text('#roof'), 'Put the roof on'); await o.click('#roof'); assert.equal(await o.text('#roof'), 'Take the roof off'); await o.click('#roof'); assert.equal(await o.text('#roof'), 'Put the roof on');
+});
+
+for (const [width, height] of [[1440, 900], [1366, 768], [390, 780]]) test(`3D: every name tag is in view at ${width}x${height}`, async (t) => {
+  const o = await open(t, waiting, { three: true, width, height }); await o.until(ready('manager'), 30000); await new Promise((r) => setTimeout(r, 2500));
+  const out = await o.page.eval(`[...document.querySelectorAll('#stage .tag:not(.empty)')].map((e) => { const r = e.getBoundingClientRect(); return r.x < 0 || r.y < 0 || r.right > innerWidth || r.bottom > innerHeight ? e.dataset.who ?? 'kal' : null; }).filter(Boolean)`);
+  assert.deepEqual(out, []);
 });
 
 test('3D: it rests while another page is open', async (t) => {

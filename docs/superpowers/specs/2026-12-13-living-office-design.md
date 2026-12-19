@@ -1,6 +1,6 @@
 # A living office on the real lot: design
 
-Date: 13 December 2026. Status: draft, waiting for the owner. The real office hasn't changed yet.
+Date: 13 December 2026. Status: approved by the owner on 19 December 2026 ("now apply that to our current office"). Built on the branch `living-office`, not merged into `main`.
 
 Each point is marked by where it came from, as in the first design:
 - **[Owner]** the owner said it or chose it.
@@ -49,7 +49,8 @@ The people in the 3D office should act like people: walk anywhere, do things, ta
 | Real state | What the character does |
 |---|---|
 | Working | Walks to the desk, then types or builds. Only this state shows typing or building. |
-| Stuck, Needs you, Report ready, Next in line | At the desk, looking around, not typing and not talking. **[Open, see section 9]** |
+| Stuck, Next in line | At the desk, not typing and not talking. |
+| Needs you, Report ready | Free to walk about by day and evening, like an off-duty agent, since the tag already says what it needs. From 10 PM to 6 AM in bed. **[Owner: yes to this, 19 December]** |
 | Off duty or saving the plan, 6 AM to 10 PM | Lives: walks, sits at the table, feeds the fish, waters the garden, wipes a motorcycle, reads, stretches, chats. **[Shown]** |
 | Off duty or saving the plan, 10 PM to 6 AM | Walks to bed and sleeps. **[Shown]** |
 
@@ -98,6 +99,6 @@ The old test that expects an off-duty agent on the basketball court is rewritten
 
 It's built on a new branch from `build`, and isn't merged without the owner's yes.
 
-## 9. Still open
+## 9. Decided
 
-**When an agent is waiting on the owner, does it stay at its desk?** A draft or a question can wait for days, and after the first night all three agents may have something waiting. Staying put (as the first design has it) makes them easy to find, but the office could look still most of the time. Claude recommends letting an agent with "Needs you" or "Report ready" walk around, since its tag already says so, while Stuck and Next in line stay at the desk. Until the owner answers, the table above says stay.
+An agent that is only waiting for the owner may walk about. The owner agreed when they told Claude to apply this design. A Stuck agent, and one that is next in line, stay at the desk.

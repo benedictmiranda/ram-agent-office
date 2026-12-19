@@ -5,6 +5,7 @@ import { paths } from '../public/js/office/walk.js';
 import * as talk from '../public/js/office/talk.js';
 import { createLife } from '../public/js/office/life.js';
 import { createDog } from '../public/js/office/dog.js';
+import { wantOf } from '../public/js/office/cast.js';
 
 // ---------- walking ----------
 test('walking goes round a wall and never into it', () => {
@@ -130,3 +131,17 @@ test('Kal only goes to people who are free', () => seeded(6, () => {
   assert.ok(!heard.has(a.id) && !heard.has(b.id), 'the one at the desk and the one asleep were left alone');
   assert.ok(seen > 0, 'Kal did visit someone');
 }));
+
+// ---------- what each real state means for the little person ----------
+test('every real state says where the person is', () => {
+  for (const hour of [10, 19]) {
+    assert.deepEqual(['working', 'stuck', 'line'].map((s) => wantOf(s, 'desk', hour)), ['desk', 'desk', 'desk'], 'at the desk by day');
+    assert.deepEqual(['needs', 'report', 'off', 'saving'].map((s) => wantOf(s, s === 'needs' || s === 'report' ? 'desk' : 'court', hour)), ['free', 'free', 'free', 'free'], 'the rest walk about by day');
+  }
+  for (const hour of [22, 23, 0, 3, 5]) {
+    assert.deepEqual(['working', 'stuck', 'line'].map((s) => wantOf(s, 'desk', hour)), ['desk', 'desk', 'desk'], 'work and trouble stay at the desk at night');
+    assert.deepEqual(['needs', 'report'].map((s) => wantOf(s, 'desk', hour)), ['bed', 'bed'], 'waiting for the owner can wait in bed');
+    assert.deepEqual(['off', 'saving'].map((s) => wantOf(s, 'bed', hour)), ['bed', 'bed']);
+  }
+  assert.equal(wantOf('off', 'bed', 12), 'bed', 'the server says bed, so bed');
+});

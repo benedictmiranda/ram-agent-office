@@ -1,14 +1,19 @@
-// The live 3D office. It shows what the records say: who is at a desk, on the court or in bed.
+// The live 3D office. The tags show what the records say. The little people live on the owner's real lot:
+// at the desk for a job, in bed at night, and otherwise about their day. Nothing here costs a Claude token.
 import * as THREE from '/vendor/three.module.min.js';
 import { OrbitControls } from '/vendor/OrbitControls.js';
-import { EMPTY, LOOKS, tagHTML } from '../ui.js';
+import { EMPTY, tagHTML } from '../ui.js';
+import { buildCast, wantOf } from './cast.js';
+import { createDog } from './dog.js';
 import { buildHouse } from './house.js';
-import { closeCourt, courtSpots, guard, lamps, out, play } from './outside.js';
-import { people, person } from './people.js';
+import { createLife } from './life.js';
+import { animate, animateDog, dog, person } from './people.js';
+import { GROUND, buildSite, height } from './site.js';
+import { paths } from './walk.js';
 
-const POSES = { desk: ['sit', 'stand'], court: ['play'], bed: ['sleep'] };
-const LOOK = new THREE.Vector3(0.36, 1.1, 1).normalize();
+const LOOK = new THREE.Vector3(0.36, 1.1, 1).normalize(), OUTSIDE = new THREE.Vector3(0.3, 0.5, 1).normalize(), TALL = new THREE.Vector3(1, 1.3, 0.14).normalize(); // a tall window looks along the lot
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MID = new THREE.Vector3(15.8, 0, 0.8), REACH = 27; // the middle of the lot, and how far the sun's shadows reach
 
 /** @param on {{ onOpen(id), onMove() }} */
 export function createOffice(stage, on) {
@@ -17,89 +22,92 @@ export function createOffice(stage, on) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.02;
 
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(28, 1, 0.5, 200), controls = new OrbitControls(camera, renderer.domElement);
-  Object.assign(controls, { enableDamping: true, maxPolarAngle: 1.25, minPolarAngle: 0.15, minDistance: 4, maxDistance: 60 });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(28, 1, 0.5, 260), controls = new OrbitControls(camera, renderer.domElement);
+  Object.assign(controls, { enableDamping: true, maxPolarAngle: 1.32, minPolarAngle: 0.15, minDistance: 4, maxDistance: 150 });
 
   // ---------- light ----------
-  const sky = new THREE.HemisphereLight('#ffffff', '#b9bfcc', 1.9), sun = new THREE.DirectionalLight('#fff4e2', 2.3), reach = 17;
-  sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
-  sun.position.set(reach * 0.5, reach * 1.5, reach * 0.8);
-  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.1, far: reach * 4 });
-  const inside = new THREE.Group(); // the lights indoors, for the night
-  for (const [x, z] of [[-2.2, -2], [-2.2, 3], [2.6, -3.6], [2.6, 3.6]]) { const l = new THREE.PointLight('#ffd9a0', 9, 8, 1.6); l.position.set(x, 1.9, z); inside.add(l); }
+  const sky = new THREE.HemisphereLight('#ffffff', '#b9bfcc', 1.9), sun = new THREE.DirectionalLight('#fff4e2', 2.3);
+  sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
+  sun.position.set(MID.x - REACH * 0.5, REACH * 1.5, REACH * 0.75); sun.target.position.copy(MID);
+  Object.assign(sun.shadow.camera, { left: -REACH, right: REACH, top: REACH, bottom: -REACH, near: 0.1, far: REACH * 4 });
+  const inside = new THREE.Group(); // the lights indoors and by the paths, for the evening and the night
+  for (const [x, z, n = 9, y = 1.9, far = 8] of [[-2.2, -2], [-2.2, 3], [2.6, -3.6], [2.6, 3.6], [9.6, 1.3, 12, 1.7, 7], [8.4, 9.2, 10, 1.9, 8], [-6.2, -4, 7, 1.4, 8], [24.8, 8.6, 7, 1.5, 7], [-5.4, 9.4, 5, 1.2, 6]]) {
+    const l = new THREE.PointLight('#ffd9a0', n, far, 1.6); l.position.set(x, y, z); l.userData.full = n; inside.add(l);
+  }
   scene.add(sky, sun, sun.target, inside);
-  let dark = null;
-  function light(night) {
-    if (night === dark) return;
-    dark = night; inside.visible = lamps.visible = night;
-    scene.background = new THREE.Color(night ? '#1a2336' : '#a8c878');
-    sky.color.set(night ? '#8ea3d6' : '#ffffff'); sky.groundColor.set(night ? '#3a4560' : '#b9bfcc'); sky.intensity = night ? 0.95 : 1.9;
-    sun.color.set(night ? '#a9bdf5' : '#fff4e2'); sun.intensity = night ? 0.7 : 2.3;
-    document.body.classList.toggle('night', night);
+  let mode = null, working = false; // 'day', 'evening' or 'night', from the laptop's clock
+  function light(m) {
+    const dark = m !== 'day', deep = m === 'night';
+    if (m !== mode) {
+      mode = m; inside.visible = dark; site.night(dark); life.setMode(m);
+      scene.background = new THREE.Color(deep ? '#141c2d' : dark ? '#28324c' : '#a5c56a');
+      sky.color.set(dark ? '#93a6d8' : '#ffffff'); sky.groundColor.set(dark ? '#3a4560' : '#b9bfcc'); sky.intensity = deep ? 0.75 : dark ? 1.05 : 1.9;
+      sun.color.set(deep ? '#a9bdf5' : dark ? '#e6bfd6' : '#fff4e2'); sun.intensity = deep ? 0.55 : dark ? 0.8 : 2.3;
+      document.body.classList.toggle('night', dark);
+    }
+    inside.children.forEach((l, i) => { l.intensity = l.userData.full * (deep && i < 4 && !working ? 0.22 : 1); }); // lights out in the house when nobody is up
   }
 
   // ---------- the place and its people ----------
-  const who = Object.fromEntries(Object.entries(LOOKS).map(([id, look]) => [id, { id, ...look }]));
-  const house = buildHouse(who), { seats, width, depth } = house;
-  guard(-width / 2 + house.door, depth / 2 + 0.45);
-  for (const [id, [x, z, rot]] of Object.entries(courtSpots)) person(out, { ...who[id], pose: 'play', x, z, rot });
-  scene.add(out, house.group);
-
-  const tag = (id, className, html) => { const el = document.createElement('button'); el.className = className; el.dataset.who = id; el.innerHTML = html; stage.append(el); return el; };
-  const agents = Object.fromEntries(Object.keys(LOOKS).map((id) => [id, { id, state: 'off', place: null, html: '', tag: tag(id, 'tag', ''), bodies: Object.fromEntries(Object.entries(POSES).map(([place, poses]) => [place, people.find((p) => p.id === id && poses.includes(p.pose))])) }]));
-  const desks = seats.filter((s) => EMPTY[s.id]).map((s) => ({ ...s, tag: tag(s.id, 'tag empty', `<i></i>${EMPTY[s.id][0]}, empty desk`) }));
-  const swish = document.createElement('div'); swish.className = 'bub'; swish.textContent = 'Swish!'; stage.append(swish);
+  const house = buildHouse(), site = buildSite(), cast = buildCast(house, site), way = paths([...house.solid, ...site.solid], cast.bounds);
+  scene.add(site.group, house.group, site.top);
+  const el = (kind, className) => { const e = document.createElement(kind); e.className = className; stage.append(e); return e; };
+  const tag = (id, className, html) => { const e = el('button', className); e.dataset.who = id; e.innerHTML = html; return e; };
+  const agents = Object.fromEntries(cast.agents.map((a) => [a.id, Object.assign(a, { p: person(scene, { id: a.id, ...a.look }), state: 'off', place: null, html: '', tag: tag(a.id, 'tag', ''), bub: el('div', 'bub') })]));
+  const guard = Object.assign(cast.guard, { p: person(scene, { id: 'guard', ...cast.guard.look }), bub: el('div', 'bub') });
+  const life = createLife({ agents: Object.values(agents), guard, spots: cast.spots, way, height });
+  const kal = Object.assign(createDog({ way, height, people: life.everyone, ...cast.kal }), { p: dog(scene), tag: el('button', 'tag dog'), bub: el('div', 'bub') });
+  const desks = house.seats.filter((s) => EMPTY[s.id]).map((s) => ({ ...s, tag: tag(s.id, 'tag empty', `<i></i>${EMPTY[s.id][0]}, empty desk`) }));
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.53, 48), new THREE.MeshBasicMaterial({ color: '#2d4688', transparent: true, opacity: 0.85 }));
   ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
 
-  const spot = new THREE.Vector3();
-  const whereIs = (id) => { const a = agents[id]; return a?.place ? a.bodies[a.place].g.getWorldPosition(spot) : seats.find((s) => s.id === id)?.pos; };
-
+  const seen = new Set();
   function update(view, now) {
     const hour = new Date(now).getHours();
-    light(hour >= 18 || hour < 6); closeCourt(hour >= 22 || hour < 6);
+    working = Object.values(view).some((v) => v.state === 'working');
+    light(hour >= 22 || hour < 6 ? 'night' : hour >= 18 ? 'evening' : 'day');
     for (const a of Object.values(agents)) {
       const v = view[a.id], html = tagHTML(v);
       if (html !== a.html) a.tag.innerHTML = a.html = html;
       a.tag.className = `tag ${v.state}${open === a.id ? ' on' : ''}`; a.tag.dataset.place = v.place; a.state = v.state;
-      if (v.place === a.place) continue;
-      a.place = v.place;
-      for (const [place, body] of Object.entries(a.bodies)) { body.g.visible = place === v.place; if (body.full) { body.full.visible = place === v.place; body.flat.visible = !body.full.visible; } }
-      if (open === a.id) aim();
+      const want = wantOf(v.state, v.place, hour);
+      // the first time, or when nobody was watching, they are simply there. Otherwise they walk.
+      life.set(a, want, v.state === 'working', !seen.has(a.id) || (a.want !== want && (still || !next)));
+      seen.add(a.id);
     }
     run(); if (!next) picture();
   }
 
   // ---------- camera ----------
-  const size = new THREE.Vector2(), cam = { t: new THREE.Vector3(), d: 20, x: 0, y: 0 }, goal = { t: new THREE.Vector3(), d: 20, x: 0, y: 0 };
-  let open = null, flying = false;
+  const size = new THREE.Vector2(), cam = { t: new THREE.Vector3(), d: 30, x: 0, y: 0, dir: LOOK.clone() }, goal = { t: new THREE.Vector3(), d: 30, x: 0, y: 0, dir: LOOK.clone() };
+  let open = null, follow = null, flying = false, roofOn = false;
   const narrow = () => size.x <= 760;
   function free() { // the part of the screen that no menu or panel covers, in pixels
     const n = narrow();
     return { l: n ? 10 : 262, r: open && !n ? (size.x <= 1100 ? 412 : 442) : 10, t: n ? 70 : 16, b: open && n ? size.y * 0.62 + 16 : n ? 70 : 16 };
   }
-  function place(c) { camera.position.copy(c.t).addScaledVector(LOOK, c.d); camera.lookAt(c.t); camera.setViewOffset(size.x, size.y, c.x, c.y, size.x, size.y); controls.target.copy(c.t); camera.updateMatrixWorld(); }
+  function place(c) { camera.position.copy(c.t).addScaledVector(c.dir, c.d); camera.lookAt(c.t); camera.setViewOffset(size.x, size.y, c.x, c.y, size.x, size.y); controls.target.copy(c.t); camera.updateMatrixWorld(); }
   function aim() {
-    const f = free(), w = size.x - f.l - f.r, h = size.y - f.t - f.b, cx = f.l + w / 2, cy = f.t + h / 2, at = open && whereIs(open), mid = { x: 0, y: 0 };
+    const f = free(), w = size.x - f.l - f.r, h = size.y - f.t - f.b, cx = f.l + w / 2, cy = f.t + h / 2, mid = { x: 0, y: 0 };
     camera.clearViewOffset();
-    if (at) { goal.t.copy(at).setY(0.45); goal.d = narrow() ? 15 : 12.5; ring.position.set(at.x, 0.02, at.z); } else {
-      goal.t.set(0, 0.2, 0);
-      const points = []; for (const x of [-13.6, width / 2 + 1]) for (const z of [-depth / 2 - 0.5, depth / 2 + 2]) for (const y of [0, 1.2]) points.push(new THREE.Vector3(x, y, z));
+    if (follow) { goal.t.set(follow.x, 0.45, follow.z); goal.d = narrow() ? 15 : 12.5; goal.dir = LOOK; } else {
+      const tall = size.x / size.y < 0.8, points = []; goal.t.copy(MID); goal.dir = tall ? TALL : roofOn ? OUTSIDE : LOOK;
+      for (const x of [-7.6, 39.2]) for (const z of [-10.4, 11.6]) for (const y of [GROUND, 1]) points.push(new THREE.Vector3(x, y, z));
       const fits = (d) => {
-        camera.position.copy(goal.t).addScaledVector(LOOK, d); camera.lookAt(goal.t); camera.updateMatrixWorld();
+        camera.position.copy(goal.t).addScaledVector(goal.dir, d); camera.lookAt(goal.t); camera.updateMatrixWorld();
         const seen = points.map((p) => p.clone().project(camera)), xs = seen.map((v) => v.x), ys = seen.map((v) => v.y), [a, b, c, e] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
         mid.x = (a + b) / 2; mid.y = (c + e) / 2; return (b - a) / 2 * size.x < w * 0.97 && (e - c) / 2 * size.y < h;
       };
-      let low = 4, high = 120; for (let i = 0; i < 30; i++) { const m = (low + high) / 2; if (fits(m)) high = m; else low = m; }
-      fits(high); goal.d = high;
+      let low = 4, high = 160; for (let i = 0; i < 30; i++) { const m = (low + high) / 2; if (fits(m)) high = m; else low = m; }
+      fits(high); goal.d = roofOn && !tall ? high * 0.9 : high;
     }
-    ring.visible = !!at && agents[open]?.place !== 'bed';
     goal.x = size.x / 2 + mid.x * size.x / 2 - cx; goal.y = size.y / 2 - mid.y * size.y / 2 - cy;
-    flying = true; controls.maxDistance = Math.max(60, goal.d * 1.2);
+    flying = true; controls.maxDistance = Math.max(150, goal.d * 1.2);
   }
-  function resize() { size.set(innerWidth, innerHeight); renderer.setSize(size.x, size.y); camera.aspect = size.x / size.y; camera.updateProjectionMatrix(); aim(); Object.assign(cam, { d: goal.d, x: goal.x, y: goal.y }); cam.t.copy(goal.t); place(cam); }
+  function resize() { size.set(innerWidth, innerHeight); renderer.setSize(size.x, size.y); camera.aspect = size.x / size.y; camera.updateProjectionMatrix(); aim(); Object.assign(cam, { d: goal.d, x: goal.x, y: goal.y }); cam.t.copy(goal.t); cam.dir.copy(goal.dir); place(cam); }
   addEventListener('resize', () => { resize(); if (!next) picture(); });
-  controls.addEventListener('start', () => { flying = false; on.onMove(); });
+  controls.addEventListener('start', () => { flying = false; follow = null; on.onMove(); });
+  kal.tag.onclick = () => { follow = kal; aim(); on.onMove(); };
 
   // clicking a person is the same as clicking their tag
   const ray = new THREE.Raycaster(), point = new THREE.Vector2(); let down = null;
@@ -107,56 +115,69 @@ export function createOffice(stage, on) {
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
     ray.setFromCamera(point.set(e.clientX / size.x * 2 - 1, 1 - e.clientY / size.y * 2), camera);
-    const hit = Object.values(agents).filter((a) => a.place).map((a) => ({ id: a.id, hit: ray.intersectObject(a.bodies[a.place].g, true)[0] })).filter((h) => h.hit).sort((a, b) => a.hit.distance - b.hit.distance)[0];
+    const hit = Object.values(agents).map((a) => ({ id: a.id, hit: ray.intersectObject(a.p.g, true)[0] })).filter((h) => h.hit).sort((a, b) => a.hit.distance - b.hit.distance)[0];
     if (hit) on.onOpen(hit.id);
   });
 
   // ---------- drawing ----------
-  const v3 = new THREE.Vector3(), onScreen = (v) => { v.project(camera); return { x: (v.x + 1) / 2 * size.x, y: (1 - v.y) / 2 * size.y }; };
-  function tags() {
-    const list = [];
-    for (const a of Object.values(agents)) if (a.place) { a.bodies[a.place].head.getWorldPosition(v3); v3.y += a.place === 'bed' ? 1.5 : 0.32; list.push({ el: a.tag, first: 0, ...onScreen(v3) }); }
-    for (const d of desks) list.push({ el: d.tag, first: 1, ...onScreen(v3.copy(d.pos).setY(0.82)) });
-    list.sort((a, b) => a.first - b.first || b.y - a.y);
-    for (const a of list) { a.w = a.el.offsetWidth; a.h = a.el.offsetHeight; a.x -= a.w / 2; a.y -= a.h; }
-    for (let i = 1; i < list.length; i++) for (let pass = 0; pass < 4; pass++) for (let j = 0; j < i; j++) { // no two tags on top of each other
-      const a = list[i], b = list[j]; if (a.x < b.x + b.w + 5 && b.x < a.x + a.w + 5 && a.y < b.y + b.h + 4 && b.y < a.y + a.h + 4) a.y = b.y - a.h - 4;
+  const v3 = new THREE.Vector3(), onScreen = (p) => { p.project(camera); return { x: (p.x + 1) / 2 * size.x, y: (1 - p.y) / 2 * size.y }; };
+  function labels() { // tags and speech, kept off each other and off the heads
+    const list = [], heads = [], px = size.y / (2 * Math.tan(Math.PI * 14 / 180) * cam.d) * 0.23;
+    for (const a of [...life.everyone, kal]) {
+      a.p.head.getWorldPosition(v3); { const h = onScreen(v3); heads.push({ key: a, x: h.x - px, y: h.y - px, w: px * 2, h: px * 2 }); }
+      a.p.head.getWorldPosition(v3); v3.y += a === kal ? 0.2 : a.asleep ? 0.9 : 0.3; const s = onScreen(v3);
+      if (a === kal) {
+        const text = kal.doing === 'sleep' ? 'Asleep' : 'Dog', cls = `tag dog${follow === kal ? ' on' : ''}`;
+        if (a.told !== text) { a.told = text; a.tag.innerHTML = `<i></i>Kal<span>${text}</span>`; } if (a.tag.className !== cls) a.tag.className = cls;
+      }
+      if (a.tag) list.push({ el: a.tag, key: a, first: 0, x: s.x, y: s.y });
+      const talk = s.x > 0 && s.x < size.x && s.y > 0 && s.y < size.y + 40 ? a.saying : null; // no bubbles from people out of view
+      if (talk && a.heard !== talk) { a.heard = talk; a.bub.textContent = talk.text; a.bub.className = `bub show${talk.self ? ' self' : ''}`; }
+      if (!talk && a.heard) { a.heard = null; a.bub.classList.remove('show'); }
+      if (talk) list.push({ el: a.bub, key: a, first: 1, x: s.x, y: s.y, bub: true });
     }
+    for (const d of desks) list.push({ el: d.tag, key: d, first: 2, ...onScreen(v3.copy(d.pos).setY(0.82)) });
+    list.sort((a, b) => a.first - b.first || b.y - a.y);
+    for (const a of list) { a.w = a.el.offsetWidth; a.h = a.el.offsetHeight; a.x -= a.w / 2; a.y -= a.h; if (a.bub) { const own = list.find((b) => b.key === a.key && !b.bub); if (own) a.y = own.y - a.h - 8; a.x = Math.max(8, Math.min(size.x - a.w - 8, a.x)); } }
+    const hits = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
+    for (let i = 0; i < list.length; i++) for (let pass = 0; pass < 4; pass++) { const a = list[i]; for (const b of heads) if (b.key !== a.key && hits(a, b, 0)) a.y = b.y - a.h - 2; for (let j = 0; j < i; j++) if (hits(a, list[j], 4)) a.y = list[j].y - a.h - (a.bub ? 8 : 4); }
     for (const a of list) a.el.style.transform = `translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px)`;
   }
-  function move(t) {
-    const shot = play(t, Object.values(agents).filter((a) => a.place === 'court').map((a) => a.bodies.court));
-    if (shot && !dark) { const p = onScreen(v3.copy(shot.g.position).setY(1.2)); swish.style.transform = `translate(${(p.x - 26).toFixed(1)}px,${(p.y - 30).toFixed(1)}px)`; }
-    swish.style.opacity = shot && !dark && !still ? 1 : 0;
-    for (const p of people) {
-      const k = t + p.phase, busy = agents[p.id]?.state === 'working' ? 1 : 0.15;
-      if (p.pose === 'sit') { p.arms[0].rotation.x = -1.15 + Math.sin(k * 11) * 0.06 * busy; p.arms[1].rotation.x = -1.15 + Math.cos(k * 12) * 0.06 * busy; p.head.rotation.y = Math.sin(k * 0.6) * 0.22; p.head.rotation.x = 0.06 + Math.sin(k * 0.9) * 0.04; }
-      if (p.pose === 'stand') { p.arms[0].rotation.x = -0.9 + Math.sin(k * 3) * 0.25 * busy; p.arms[1].rotation.x = -0.9 + Math.cos(k * 2.6) * 0.25 * busy; p.head.rotation.x = 0.16; p.head.rotation.y = Math.sin(k * 0.7) * 0.3; }
-      const lids = p.pose === 'sleep' ? 0.12 : (k % 4) < 0.12 ? 0.15 : 1.25; for (const e of p.eyes) e.scale.y = lids;
-    }
-  }
 
-  let active = true, next = 0, last = 0;
+  let active = true, next = 0, last = 0, time = 0;
+  function picture(dt = 0) { // a dt of 0 is a still picture: everyone settles into their pose at once
+    if (!still && dt) { time += dt; life.step(dt); kal.step(dt, mode); site.animate(time); }
+    for (const a of life.everyone) animate(a, time, dt || 1);
+    animateDog(kal, time, dt || 1);
+    if (follow) { ring.visible = follow !== kal && !follow.asleep; ring.position.set(follow.x, (follow.y ?? 0) + 0.02, follow.z); } else ring.visible = false;
+    labels(); renderer.render(scene, camera);
+  }
   function frame(ms) {
     next = requestAnimationFrame(frame);
     if (ms - last < 30) return; // about 30 pictures a second is smooth enough, and easier on the battery
-    const dt = Math.min(0.1, (ms - last) / 1000); last = ms;
+    const dt = Math.min(0.08, (ms - last) / 1000); last = ms;
+    if (follow) goal.t.set(follow.x, 0.45, follow.z);
     if (flying) {
       const k = still ? 1 : 1 - Math.exp(-dt * 5);
-      cam.t.lerp(goal.t, k); for (const a of ['d', 'x', 'y']) cam[a] += (goal[a] - cam[a]) * k;
+      cam.t.lerp(goal.t, k); for (const a of ['d', 'x', 'y']) cam[a] += (goal[a] - cam[a]) * k; cam.dir.lerp(goal.dir, k).normalize();
       place(cam);
-      if (Math.abs(goal.d - cam.d) < 0.005 && cam.t.distanceTo(goal.t) < 0.002) flying = false;
-    } else { controls.update(); cam.t.copy(controls.target); cam.d = camera.position.distanceTo(controls.target); }
-    picture(ms);
+      if (!follow && Math.abs(goal.d - cam.d) < 0.005 && cam.t.distanceTo(goal.t) < 0.002) flying = false;
+    } else { controls.update(); cam.t.copy(controls.target); cam.d = camera.position.distanceTo(controls.target); cam.dir.copy(camera.position).sub(cam.t).normalize(); }
+    picture(dt);
   }
-  function picture(ms = performance.now()) { move(still ? 0 : ms / 1000); tags(); renderer.render(scene, camera); }
   function run() { const should = active && !document.hidden; if (should && !next) next = requestAnimationFrame(frame); if (!should && next) { cancelAnimationFrame(next); next = 0; } }
   document.addEventListener('visibilitychange', run);
 
-  stage.prepend(renderer.domElement); light(false); resize();
-  return {
-    update, whole: () => { open = null; aim(); },
-    open(id) { open = id; for (const el of stage.querySelectorAll('.tag')) el.classList.toggle('on', el.dataset.who === id); aim(); },
+  stage.prepend(renderer.domElement); light('day'); resize();
+  const roof = document.querySelector('#roof');
+  if (roof) { roof.hidden = false; roof.onclick = () => { roofOn = !roofOn; site.top.visible = roofOn; sun.position.y = REACH * (roofOn ? 0.8 : 1.5); roof.textContent = roofOn ? 'Take the roof off' : 'Put the roof on'; if (!follow) aim(); }; }
+  const api = {
+    update, whole: () => { open = null; follow = null; aim(); },
+    open(id) { open = id; follow = id ? agents[id] : null; for (const e of stage.querySelectorAll('.tag')) e.classList.toggle('on', e.dataset.who === id); aim(); },
     setActive(is) { active = is; run(); },
+    /** Where someone is and what they are doing. The tests look at this. */
+    where(id) { const a = agents[id]; return a && { x: a.x, z: a.z, at: a.at === a.desk ? 'desk' : a.at === a.sleep ? 'bed' : null, asleep: !!a.asleep, doing: a.doing }; },
   };
+  window.__office = api;
+  return api;
 }

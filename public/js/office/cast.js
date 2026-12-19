@@ -17,3 +17,16 @@ export function buildCast(house, site) {
   const kal = { area: [-6.9, -9.4, 38.2, 10.5], bed: [-0.3, 6.4], x: 5.8, z: 6.5 };
   return { agents, guard, spots, kal, bounds: [-8, -10.8, 40, 13.2] };
 }
+
+/**
+ * Where a person should be, from what the office says about their agent.
+ * Only a job puts anyone at a desk typing. Trouble keeps them at the desk too. Waiting for the owner leaves them free by day.
+ * @param state the agent's state in the view, place the view's place for them, hour 0 to 23
+ * @returns {'free'|'desk'|'bed'}
+ */
+export function wantOf(state, place, hour) {
+  if (place === 'bed') return 'bed';
+  if (state === 'working' || state === 'stuck' || state === 'line') return 'desk';
+  if (state === 'needs' || state === 'report') return hour >= 22 || hour < 6 ? 'bed' : 'free';
+  return 'free';
+}
