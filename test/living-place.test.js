@@ -148,3 +148,38 @@ test('the small L-shaped fish pond sits in the front corner of the lot, against 
   assert.ok(x0 - WEST < 0.8, 'close to the west fence: ' + (x0 - WEST).toFixed(2)); assert.ok(Z(0.8) - z1 < 0.8, 'close to the front fence: ' + (Z(0.8) - z1).toFixed(2));
   assert.ok(x1 - x0 <= 2.5 && z1 - z0 <= 2.0, 'and small: ' + (x1 - x0).toFixed(2) + ' by ' + (z1 - z0).toFixed(2) + ' m');
 });
+
+test('the pond and the pool have rippling water, and the pool has tiles', async (t) => {
+  const page = await open(t);
+  const r = await page.eval(`(() => { const { site } = w, at = (s) => { site.animate(s); return site.ripples.map((m) => [+m.offset.x.toFixed(3), +m.offset.y.toFixed(3)]); }, a = at(1), b = at(9);
+    return { count: site.ripples.length, moved: a.every((o, i) => o[0] !== b[i][0] || o[1] !== b[i][1]), tiles: site.landmarks.poolTiles }; })()`);
+  assert.ok(r.count >= 2, 'the L pond and the pool each have water that moves: ' + r.count); assert.equal(r.moved, true, 'the ripples drift with time'); assert.equal(r.tiles, true, 'the pool floor is tiled');
+});
+
+test('trees, palms and bananas sway in the wind, and no two big trees are alike', async (t) => {
+  const page = await open(t);
+  const r = await page.eval(`(() => { const { site } = w, snap = (s) => { site.animate(s); return site.sway.map((o) => +(o.g.rotation.z + o.g.rotation.x).toFixed(4)); }, a = snap(2), b = snap(5), looks = site.landmarks.treeLooks;
+    return { count: site.sway.length, moved: a.filter((v, i) => v !== b[i]).length, sizes: new Set(looks.map((l) => l.k)).size, colours: new Set(looks.map((l) => l.colour)).size, shapes: new Set(looks.map((l) => l.shape)).size, still: site.sway.every((o) => !o.g.children.some((c) => c.isGroup)) }; })()`);
+  assert.ok(r.count >= 30, 'big trees, small trees, palms and bananas all sway: ' + r.count); assert.ok(r.moved >= r.count * 0.9, 'and they move with time: ' + r.moved);
+  assert.ok(r.sizes === 5 && r.colours >= 3 && r.shapes >= 4, 'the five big trees differ in size, colour and shape: ' + JSON.stringify([r.sizes, r.colours, r.shapes]));
+});
+
+test('the little people have ears, a nose, brows, a collar, shoes and a badge, and Kal has a tongue and floppy ears', async (t) => {
+  const page = await open(t);
+  const r = await page.eval(`(async () => { const THREE = await import('/vendor/three.module.min.js'), { person, dog, animate, animateDog } = await import('/js/office/people.js'), root = new THREE.Group();
+    const p = person(root, { skin: 1, hair: '#222', shirt: '#2d4688', style: 'short', id: 'x' }), d = dog(root), count = (g) => { let n = 0; g.traverse((o) => o.isMesh && n++); return n; };
+    const a = { p, x: 0, y: 0, z: 0, rot: 0, doing: 'stand', stride: 0 }; animate(a, 1, 1); const calm = p.brows.map((b) => b.position.y); animate({ ...a, saying: { text: 'hi' } }, 1, 1); const talking = p.brows.map((b) => b.position.y);
+    const k = { p: d, x: 0, y: 0, z: 0, rot: 0, doing: 'stand', stride: 1, moving: false, run: false }; animateDog(k, 1, 1); const idle = [d.tongue.visible, d.ears[0].rotation.z]; animateDog({ ...k, moving: true, run: true }, 2, 1); const running = [d.tongue.visible, d.ears[0].rotation.z];
+    return { parts: [p.ears.length, p.brows.length, !!p.nose, !!p.card, !!p.collar, !!p.neck], meshes: count(p.g), lifted: talking[0] > calm[0], dogParts: [d.ears.length, !!d.tongue], dogMeshes: count(d.g), idle, running }; })()`);
+  assert.deepEqual(r.parts, [2, 2, true, true, true, true], 'ears, brows, nose, badge, collar, neck'); assert.ok(r.meshes >= 48, 'a person has more detail: ' + r.meshes); assert.equal(r.lifted, true, 'brows rise when they talk');
+  assert.deepEqual(r.dogParts, [2, true]); assert.ok(r.dogMeshes >= 30, 'the dog has more detail: ' + r.dogMeshes); assert.equal(r.idle[0], false, 'no tongue when resting'); assert.equal(r.running[0], true, 'tongue out when running'); assert.notEqual(r.idle[1], r.running[1], 'the ears flop when it runs');
+});
+
+test('the lawn, the big roofs and the hut roof have a surface, not just a flat colour', async (t) => {
+  const page = await open(t);
+  const r = await page.eval(`(async () => { const THREE = await import('/vendor/three.module.min.js'), { buildSecondHouse } = await import('/js/office/second-house.js'), lot = new THREE.Group(); buildSecondHouse(lot, -0.36, () => {});
+    const roofs = ['second-roof', 'second-porch-roof'].map((n) => { const mats = []; lot.getObjectByName(n).traverse((o) => o.isMesh && o.material.map && mats.push(1)); return mats.length; });
+    return { roofs, surfaces: w.site.surfaces }; })()`);
+  assert.ok(r.roofs.every((n) => n >= 1), 'the second house roofs have ribs or sheet lines: ' + r.roofs);
+  for (const name of ['lawn', 'lean-to roof', 'hut roof']) assert.ok(r.surfaces.includes(name), name + ' has a surface: ' + r.surfaces);
+});

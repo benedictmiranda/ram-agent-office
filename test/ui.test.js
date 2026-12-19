@@ -5,6 +5,7 @@ import { mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { openBrowser } from '../server/browser.js';
 import { startOffice } from '../server/main.js';
+import { fakeBoard } from './fake-board.js';
 import { PASTED, fakeFacebook } from './fake-facebook.js';
 import { at, draft, tempDir } from './helpers.js';
 
@@ -14,9 +15,9 @@ after(() => browser.close());
 
 const held = () => { let go; const p = new Promise((_, no) => { go = no; }); p.catch(() => {}); return { claude: { run: () => p, stop() { go(Object.assign(new Error('stopped'), { kind: 'stopped' })); } } }; };
 /** Opens the page on a fresh office. `$`-style helpers run in the page. */
-async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 1440, height = 900, hash = '', three = false, fetch, before = '' } = {}) {
+async function open(t, change = () => {}, { clock = '2026-12-12 10:20', width = 1440, height = 900, hash = '', three = false, fetch, boardFetch, before = '' } = {}) {
   const dir = tempDir(), time = { now: at(clock) };
-  const o = await startOffice({ port: 0, dataDir: path.join(dir, 'data'), workDir: path.join(dir, 'work'), claude: held().claude, now: () => time.now, open() {}, fetch, startupDir: path.join(dir, 'startup') });
+  const o = await startOffice({ port: 0, dataDir: path.join(dir, 'data'), workDir: path.join(dir, 'work'), claude: held().claude, now: () => time.now, open() {}, fetch, boardFetch, startupDir: path.join(dir, 'startup') });
   mkdirSync(path.join(dir, 'startup'));
   o.store.update((d) => {
     const stamp = at('2026-12-12 00:00').toISOString(); d.settings.factsApproved = stamp;
@@ -274,6 +275,39 @@ test('3D: at night they are in bed, even one who needs you, and the light follow
   assert.match(await o.text('#stage [data-who=marketing]'), /A post needs your yes/); assert.equal(await o.page.eval(`document.body.classList.contains('night')`), true);
 });
 
+test('3D: the sky has a gradient and haze, the sun moves with the clock, and the night lights glow', async (t) => {
+  const look = async (clock) => { const o = await open(t, waiting, { three: true, clock }); await o.until(ready('manager'), 30000); return o.page.eval('__office.look()'); };
+  const morning = await look('2026-12-12 08:00'), noon = await look('2026-12-12 12:00'), late = await look('2026-12-12 16:30'), night = await look('2026-12-12 23:30');
+  assert.ok(morning.sun.x > noon.sun.x + 5 && noon.sun.x > late.sun.x + 5, 'the sun crosses from east to west: ' + [morning, noon, late].map((l) => l.sun.x.toFixed(1)));
+  assert.ok(noon.sun.y > morning.sun.y + 5 && noon.sun.y > late.sun.y + 5, 'and is highest at noon');
+  assert.ok(night.sun.intensity < noon.sun.intensity / 3, 'at night only a little moonlight is left');
+  assert.ok(noon.sky.top !== night.sky.top && noon.sky.horizon !== night.sky.horizon, 'the sky changes colour with the time of day');
+  assert.ok(noon.fog.far > noon.fog.near && noon.fog.near > 60, 'haze only in the far distance, so the lot itself stays clear');
+  assert.equal(noon.glow, 0, 'no lamp glow by day'); assert.ok(night.glow >= 30, 'lamp glow round the lot at night: ' + night.glow); assert.ok(night.stars > 0 && noon.stars === 0, 'stars only at night');
+});
+
+test('3D: an empty desk shows as a small dot, and says so in words when you point at it', async (t) => {
+  const o = await open(t, waiting, { three: true }); await o.until(ready('manager'), 30000);
+  const width = `(() => { const e = document.querySelector('#stage .tag.empty'); return Math.round(e.getBoundingClientRect().width); })()`;
+  assert.ok((await o.page.eval(width)) <= 30, 'by default just a dot: ' + (await o.page.eval(width)));
+  assert.match(await o.page.eval(`document.querySelector('#stage .tag.empty').textContent`), /empty desk/, 'the words are still there for screen readers');
+  await o.page.eval(`document.querySelector('#stage .tag.empty').focus()`); await new Promise((r) => setTimeout(r, 600));
+  assert.ok((await o.page.eval(width)) >= 80, 'in focus it opens into words: ' + (await o.page.eval(width)));
+});
+
+test('3D: by day birds, butterflies, field workers, cloud shadows and a tricycle bring the lot to life, and at night they rest', async (t) => {
+  const day = await open(t, waiting, { three: true }); await day.until(ready('manager'), 30000);
+  const ask = () => day.page.eval('__office.ambient()'), first = await ask();
+  assert.ok(first.birds.length >= 5 && first.butterflies.length >= 3 && first.workers.length === 2 && first.clouds.length >= 2, JSON.stringify([first.birds.length, first.butterflies.length, first.workers.length, first.clouds.length]));
+  const { vehicle: _v, ...out } = first.visible; assert.deepEqual(Object.values(out), [true, true, true, true], 'all of it is out by day');
+  let sawTricycle = false; for (let i = 0; i < 40; i++) { await day.page.eval('__office.fastForward(5)'); if ((await ask()).vehicle.running) sawTricycle = true; if (sawTricycle && i >= 6) break; }
+  const later = await ask(), moved = (a, b) => a.some((p, i) => Math.hypot(p[0] - b[i][0], p[2] - b[i][2]) > 0.5);
+  assert.ok(moved(first.birds, later.birds) && moved(first.butterflies, later.butterflies) && moved(first.clouds, later.clouds), 'birds, butterflies and clouds move');
+  assert.ok(first.workers.some((p, i) => Math.hypot(p[0] - later.workers[i][0], p[2] - later.workers[i][2]) > 0.5), 'a field worker walks along the rows'); assert.equal(sawTricycle, true, 'a tricycle goes by on the farm road');
+  const night = await open(t, waiting, { three: true, clock: '2026-12-12 23:30' }); await night.until(ready('manager'), 30000);
+  await night.page.eval('__office.fastForward(1)'); assert.deepEqual(Object.values((await night.page.eval('__office.ambient()')).visible), [false, false, false, false, false], 'at night they all rest');
+});
+
 test('3D: by day an off-duty person walks about, and clicking them opens the panel and follows them', async (t) => {
   const o = await open(t, waiting, { three: true }); await o.until(ready('manager'), 30000);
   const first = await there(o, 'manager');
@@ -321,4 +355,92 @@ test('3D: a laptop that can not draw it still gets the list of agents', async (t
 test('Results: a post past its third day says it waits for its numbers', async (t) => {
   const o = await open(t, posted({ postedOn: '2026-12-07' }), { hash: '#results' });
   assert.match(await o.text('#cards'), /Thu 10 Dec\s+AquaLert[\s\S]*Waiting for its numbers/);
+});
+
+// ---------- the Pump page ----------
+/** The page on a stand-in board, never the real one. */
+async function pumpPage(t, world = {}, more = {}) {
+  const b = fakeBoard(world), o = await open(t, undefined, { boardFetch: b.fetch, hash: '#pump', ...more });
+  return { ...o, b };
+}
+const pumpButtons = `[...document.querySelectorAll('main button[data-do^="pump."]')]`;
+const enabled = (css) => `document.querySelector(${JSON.stringify(css)}) && !document.querySelector(${JSON.stringify(css)}).disabled`; // a press is not settled while its buttons are off
+
+test('Pump: the page shows what the board says', async (t) => {
+  const o = await pumpPage(t, { mode: 'hand', pump: true });
+  await o.until(has('main', '26.4'));
+  const text = await o.text('main');
+  assert.match(text, /Pump\s+On/); assert.match(text, /By hand/); assert.match(text, /82/); assert.match(text, /Turn the pump off/);
+});
+
+test('Pump: a silent board shows not available and switches the buttons off', async (t) => {
+  const o = await pumpPage(t, { offline: true });
+  await o.until(has('main', "can't find the board"));
+  assert.match(await o.text('main'), /not available/);
+  assert.ok(await o.page.eval(`${pumpButtons}.length > 0 && ${pumpButtons}.every((b) => b.disabled)`));
+  assert.doesNotMatch(await o.text('main'), /26\.4|\b0 ?°C/);
+});
+
+test('Pump: the switch is off in Cycle mode, and says why', async (t) => {
+  const o = await pumpPage(t, { mode: 'cycle' });
+  await o.until(has('main', 'The pump follows the cycle. Switch to By hand to use this.'));
+  assert.ok(await o.page.eval(`document.querySelector('main [data-do="pump.set"]').disabled`));
+});
+
+test('Pump: By hand, then the switch, moves the board and the page follows', async (t) => {
+  const o = await pumpPage(t, { mode: 'cycle' });
+  await o.until(has('main', 'follows the cycle'));
+  await o.click('main [data-mode=hand]'); await o.until(has('main', 'Turn the pump on')); await o.until(enabled('main [data-do="pump.set"]'));
+  await o.click('main [data-do="pump.set"]'); await o.until(has('main', 'Turn the pump off'));
+  assert.deepEqual([o.b.world.mode, o.b.world.pump], ['hand', true]);
+});
+
+test('Pump: a press the board ignored is reported', async (t) => {
+  const o = await pumpPage(t, { mode: 'hand', ignore: true });
+  await o.until(enabled('main [data-do="pump.set"]')); await o.click('main [data-do="pump.set"]');
+  await o.until(has('#say', 'did not switch the pump on'));
+});
+
+test("Pump: events with no board time say how long after the board started", async (t) => {
+  const o = await pumpPage(t, { events: [{ i: 2, t: 0, u: 7200, l: 0, m: 'Pump started' }, { i: 1, t: 0, u: 30, l: 1, m: 'Temperature high: 36.0 C' }] });
+  await o.until(has('main', 'Pump started'));
+  const text = await o.text('main');
+  assert.match(text, /2 h after the board started/); assert.match(text, /just after the board started/); assert.doesNotMatch(text, /1970/);
+});
+
+test('Pump: a dead probe shows only temperature and humidity as not available', async (t) => {
+  const o = await pumpPage(t, { probe: false, mode: 'hand' });
+  await o.until(has('main', "The board is on, but its temperature sensor isn't answering."));
+  const text = await o.text('main');
+  assert.match(text, /Pump\s+Off/); assert.match(text, /Temperature\s+not available/); assert.match(text, /Humidity\s+not available/);
+});
+
+test('Pump: alerts show a banner and a dot on the menu', async (t) => {
+  const o = await pumpPage(t, { alerts: 1 });
+  await o.until(has('main', 'Temperature is above your limit'));
+  assert.ok(await o.page.eval(`!document.querySelector('#side [data-go=pump] em').hidden`));
+});
+
+for (const [width, height] of [[1440, 900], [1366, 768], [390, 800]]) {
+  test(`Pump: the page fits at ${width}x${height}`, async (t) => {
+    const o = await pumpPage(t, { mode: 'hand', pump: true, events: [{ i: 1, t: 0, u: 90, l: 0, m: 'Pump started' }] }, { width, height });
+    await o.until(has('main', 'Turn the pump off'));
+    assert.ok(await o.page.eval(`(() => { const m = document.querySelector('main'), r = m.getBoundingClientRect(); return m.scrollWidth <= m.clientWidth + 1 && [...m.querySelectorAll('button, input')].every((e) => e.getBoundingClientRect().right <= r.right + 1); })()`));
+  });
+}
+
+test('Pump: saving a new address makes the office look for the board there', async (t) => {
+  const o = await pumpPage(t, { mode: 'hand' });
+  await o.until(has('main', 'Turn the pump on'));
+  await o.page.eval(`(() => { const i = document.querySelector('main form[data-do="pump.address"] input'); i.value = '192.168.1.50'; i.form.requestSubmit(); })()`);
+  await o.until(`document.querySelector('main form[data-do="pump.address"] input')?.value === '192.168.1.50'`);
+  assert.ok(o.b.asked.some((a) => a.host === '192.168.1.50'));
+});
+
+test('Pump: an address that is not on the home network is refused', async (t) => {
+  const o = await pumpPage(t, { mode: 'hand' });
+  await o.until(has('main', 'Turn the pump on'));
+  await o.page.eval(`(() => { const i = document.querySelector('main form[data-do="pump.address"] input'); i.value = 'example.com'; i.form.requestSubmit(); })()`);
+  await o.until(has('#say', 'name ending in .local'));
+  assert.ok(!o.b.asked.some((a) => a.host === 'example.com'));
 });

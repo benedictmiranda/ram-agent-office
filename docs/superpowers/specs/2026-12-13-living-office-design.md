@@ -106,3 +106,17 @@ It's built on a new branch from `build`, and isn't merged without the owner's ye
 ## 9. Decided
 
 An agent that is only waiting for the owner may walk about. The owner agreed when they told Claude to apply this design. A Stuck agent, and one that is next in line, stay at the desk.
+
+## 10. Finishing touches to the 3D (asked for on 2026-12-19: "1 to 7")
+
+All of this is drawn on the laptop and costs no Claude tokens. None of it shows a real number or sign: no house numbers, no invented signs.
+
+1. **Sky and light.** A gradient sky and haze that matches the office clock (day, evening, night, with stars at night). The sun moves across the sky with the hour, warm in the morning and evening. Lamps and string lights glow at night.
+2. **Water.** The ponds and the pool ripple, and the pool has tile lines. It stands still when the laptop asks for less motion.
+3. **Less clutter.** The grey tags on empty desks show as a small dot, and open into words when you point at them or tab to them. The words stay in the page for screen readers.
+4. **Trees and plants.** The five big trees differ in size, shape and green. Crowns of trees, palms and banana plants sway a little in the wind.
+5. **People and Kal.** The little people have ears, a nose, brows (they rise when someone talks), a neck, a collar, cuffs, a belt, a pocket, a badge on a strap, and shoes with soles. Kal has a muzzle, floppy ears that move when he walks, a tongue when he runs, a saddle patch, a pale tail tip and toe pads.
+6. **Surfaces.** A faint grain on the lawn, ridges on the second house's roofs and the east lean-to, clay tiles on the hut, and a gutter on the second house.
+7. **Life around the lot.** Birds by day and evening, butterflies by day, soft cloud shadows drifting over the ground, two workers walking the rice rows, and a tricycle on the farm road now and then. All of it rests at night.
+
+Not asked for, so not built: a quality switch (Low, Normal, High).

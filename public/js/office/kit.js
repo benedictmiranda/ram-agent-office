@@ -30,6 +30,34 @@ export function tex(w, h, draw) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
+/** Sheet roofing with ridges: its stripes vary along 'u' (the ridges run along the length) or along 'v' (across the depth). One ridge every `per` metres on a w by d sheet. */
+export function ribbed(color, along, w, d, per = 0.22) {
+  const map = tex(64, 64, (c, s) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, s, s); for (let i = 0; i < s; i++) { const k = 0.5 + 0.5 * Math.cos(i / s * Math.PI * 2); c.fillStyle = `rgba(0,0,0,${((1 - k) * 0.2).toFixed(3)})`; if (along === 'u') c.fillRect(i, 0, 1, s); else c.fillRect(0, i, s, 1); } });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(along === 'u' ? w / per : 1, along === 'v' ? d / per : 1);
+  return new THREE.MeshStandardMaterial({ color, map, roughness: 0.55, metalness: 0.15 });
+}
+/** Grass or earth with a fine grain, so a big flat area is not one flat colour. One tile per `per` metres. */
+export function grain(base, w, d, per = 5) {
+  const map = tex(256, 256, (c, s) => {
+    c.fillStyle = base; c.fillRect(0, 0, s, s); let n = 7;
+    const r = () => (n = (n * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 1800; i++) { c.fillStyle = r() > 0.5 ? 'rgba(255,255,230,0.10)' : 'rgba(40,70,10,0.10)'; c.fillRect(r() * s, r() * s, 1 + r() * 2, 2 + r() * 4); }
+    for (let i = 0; i < 160; i++) { c.fillStyle = 'rgba(40,80,20,0.13)'; c.beginPath(); c.ellipse(r() * s, r() * s, 6 + r() * 12, 3 + r() * 6, r() * 3, 0, 7); c.fill(); }
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(w / per, d / per);
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.95 });
+}
+let rippleBase;
+/** Water you can see through, with soft ripples and glints. Its texture goes in `list`: slide map.offset with the clock and it drifts. */
+export function water(color, opacity, repeatX, repeatY, list, speed = [0.012, 0.007]) {
+  rippleBase ??= tex(256, 256, (c, w, h) => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); c.lineWidth = 2;
+    for (let i = 0; i < 14; i++) { c.strokeStyle = i % 3 ? 'rgba(110,185,205,0.45)' : 'rgba(255,255,255,0.9)'; c.beginPath(); for (let x = 0; x <= w; x += 8) { const y = (i + 0.5) * h / 14 + Math.sin(x / w * Math.PI * 4 + i * 1.7) * 4; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
+    for (let i = 0; i < 30; i++) { c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillRect((i * 97) % w, (i * 53) % h, 3, 2); }
+  });
+  const map = rippleBase.clone(); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(repeatX, repeatY); map.userData.speed = speed; map.needsUpdate = true; list.push(map);
+  return new THREE.MeshStandardMaterial({ color, map, transparent: true, opacity, roughness: 0.08, metalness: 0.1, depthWrite: false });
+}
 export const logoTex = new THREE.TextureLoader().load('/logo.png');
 logoTex.colorSpace = THREE.SRGBColorSpace; logoTex.anisotropy = 8;
 export function at(parent, x, z, rot = 0) { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; parent.add(g); return g; }

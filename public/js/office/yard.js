@@ -2,17 +2,17 @@
 // the roof along the east wall, the table with the umbrella, and the trees. Every place comes from the plan through lot.js.
 import * as THREE from '/vendor/three.module.min.js';
 import { X, Z } from './lot.js';
-import { DARK, M, STEEL, WOOD, WOOD2, add, at, ball, box, cyl, glass } from './kit.js';
+import { DARK, M, STEEL, WOOD, WOOD2, add, at, ball, box, cyl, glass, merge, ribbed, tex, water } from './kit.js';
 
 const STONE = '#e6e2d8', CAP = '#cfc8b8', TREE_K = 0.85; // the plan's trees are 9 m tall: ours are 0.85 of that so they never hide the office
 const rect = (x0, y0, x1, y1) => [X(x0), Z(y1), X(x1), Z(y0)]; // a rectangle in the plan [x0, y0, x1, y1] as [x0, z0, x1, z1] in the lot
 
 /**
- * @param out the lot, G the ground height, solid the list people can't walk through, as [x0, z0, x1, z1]
+ * @param out the lot, G the ground height, solid the list people can't walk through, as [x0, z0, x1, z1], ripples the list the water's textures go in, sway the list of crowns that move in the wind
  * @returns {{ landmarks: object, spots: object[] }} landmarks say where each thing stands, for the tests; spots are places people go
  */
-export function buildYard(out, G, solid) {
-  const lm = {}, spots = [], wall = (x0, z0, x1, z1) => solid.push([x0, z0, x1, z1]);
+export function buildYard(out, G, solid, ripples, sway) {
+  const lm = { surfaces: ['lean-to roof', 'hut roof'] }, spots = [], wall = (x0, z0, x1, z1) => solid.push([x0, z0, x1, z1]);
   const slab = (x0, x1, z0, z1, h0, h1, c, o) => box(out, x1 - x0, h1 - h0, z1 - z0, c, (x0 + x1) / 2, G + (h0 + h1) / 2, (z0 + z1) / 2, o);
   const flat = (w, d, c, x, z, y) => add(out, new THREE.PlaneGeometry(w, d), typeof c === 'string' ? M(c, { roughness: 0.95 }) : c, x, y, z, { rx: -Math.PI / 2, shadow: false });
   const leafy = (g, r, c, x, y, z, sx = 1, sy = 1, sz = 1) => { const b = add(g, new THREE.IcosahedronGeometry(r, 1), M(c, { flatShading: true }), x, y, z); b.scale.set(sx, sy, sz); return b; };
@@ -24,7 +24,10 @@ export function buildYard(out, G, solid) {
     slab(x0, x1, z1 - t, z1, 0, 2, WALL); slab(x0, x0 + t, z0, z1, 0, 2, WALL); slab(x1 - t, x1, z0, z1, 0, 2, WALL); slab(x0, x1, z0, z0 + back, 0, 2.5, WALL);
     slab(x0 - 0.03, x1 + 0.03, z1 - t - 0.03, z1 + 0.03, 2, 2.06, CAP); slab(x0 - 0.03, x0 + t + 0.03, z0, z1 + 0.03, 2, 2.06, CAP); slab(x1 - t - 0.03, x1 + 0.03, z0, z1 + 0.03, 2, 2.06, CAP); slab(x0 - 0.03, x1 + 0.03, z0 - 0.03, z0 + back + 0.03, 2.5, 2.56, CAP);
     const ix0 = x0 + t, ix1 = x1 - t, iz0 = z0 + back, iz1 = z1 - t;
-    slab(ix0, ix1, iz0, iz1, 0, 1.72, '#2c6d74'); flat(ix1 - ix0, iz1 - iz0, glass('#63c3d3', 0.5), (ix0 + ix1) / 2, (iz0 + iz1) / 2, G + 1.75); // the water
+    slab(ix0, ix1, iz0, iz1, 0, 1.72, '#2c6d74'); lm.poolTiles = true; // the floor is tiled, and the water lies over it
+    const tiles = tex(128, 128, (c, s) => { c.fillStyle = '#2f7f8a'; c.fillRect(0, 0, s, s); c.strokeStyle = '#8fd3d8'; c.lineWidth = 4; c.strokeRect(0, 0, s, s); }); tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set((ix1 - ix0) / 0.4, (iz1 - iz0) / 0.4);
+    flat(ix1 - ix0, iz1 - iz0, new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.4 }), (ix0 + ix1) / 2, (iz0 + iz1) / 2, G + 1.725);
+    flat(ix1 - ix0, iz1 - iz0, water('#8fd6e0', 0.5, (ix1 - ix0) / 1.6, (iz1 - iz0) / 1.6, ripples, [0.01, -0.006]), (ix0 + ix1) / 2, (iz0 + iz1) / 2, G + 1.75); // the water
     for (const [a, b] of [[ix0, ix0 + 0.4], [ix1 - 0.4, ix1]]) { // the planter strips along both sides
       slab(a, b, iz0, iz1, 0, 1.5, '#6b4a33');
       for (let z = iz0 + 0.25, i = 0; z < iz1 - 0.1; z += 0.42, i++) leafy(out, 0.13, i % 2 ? '#4c9a4f' : '#6fb84a', (a + b) / 2, G + 1.68, z, 1, 1.5, 1);
@@ -59,7 +62,8 @@ export function buildYard(out, G, solid) {
     for (const z of [z0 + 0.1, z1 - 0.1]) slab(x0, x1, z - 0.03, z + 0.03, 0.55, 0.65, WOOD);
     for (const x of [x0 + 0.1, x1 - 0.1]) slab(x - 0.03, x + 0.03, z0, z1, 0.55, 0.65, WOOD);
     const roof = new THREE.ConeGeometry(1, 0.7, 4); roof.rotateY(Math.PI / 4);
-    const hip = add(out, roof, M('#b5654a', { roughness: 0.8 }), cx, G + 1.7 + 0.35, cz); hip.scale.set((w / 2 + 0.3) / Math.SQRT1_2, 1, (d / 2 + 0.3) / Math.SQRT1_2);
+    const tiles = ribbed('#c9744f', 'v', 1, 2.4, 0.16); tiles.metalness = 0; tiles.roughness = 0.8; // clay tiles, row on row
+    const hip = add(out, roof, tiles, cx, G + 1.7 + 0.35, cz); hip.scale.set((w / 2 + 0.3) / Math.SQRT1_2, 1, (d / 2 + 0.3) / Math.SQRT1_2);
     wall(x0, z0, x1, z1);
   }
 
@@ -67,8 +71,7 @@ export function buildYard(out, G, solid) {
   {
     const [x0, z0, x1, z1] = rect(47.0, 5.0, 49.7, 18.5); lm.leanTo = [x0, z0, x1, z1];
     const hi = 3.0, lo = 2.4, run = x1 - x0, tilt = Math.atan2(hi - lo, run), slope = Math.hypot(run, hi - lo), len = z1 - z0, cx = (x0 + x1) / 2, cy = G + (hi + lo) / 2, cz = (z0 + z1) / 2;
-    box(out, slope, 0.05, len, '#b9c4c4', cx, cy, cz, { rz: tilt });
-    for (let i = 0; i < Math.floor(len / 0.3); i++) box(out, slope, 0.03, 0.04, '#9aa7a8', cx, cy + 0.04, z0 + 0.15 + i * 0.3, { rz: tilt, shadow: false });
+    box(out, slope, 0.05, len, ribbed('#b9c4c4', 'v', slope, len, 0.3), cx, cy, cz, { rz: tilt }); // corrugated sheet
     for (let k = 0; k < 5; k++) { const z = z0 + 0.15 + k * (len - 0.3) / 4; cyl(out, 0.05, 0.05, lo, STEEL, x0 + 0.1, G + lo / 2, z); wall(x0 + 0.04, z - 0.06, x0 + 0.16, z + 0.06); }
     box(out, 0.08, 0.08, len, DARK, x0 + 0.1, G + lo - 0.04, cz);
   }
@@ -84,22 +87,37 @@ export function buildYard(out, G, solid) {
     for (const x of [24.7, 26.1]) flat(1.2, 3.5, '#cfcbc0', X(x), Z(4.75), G + 0.004); // the paved strips
   }
 
-  // ---------- the trees ----------
-  const tree = (x, z, k, trunkH, trunkR, blobs, colors) => { // blobs are [x, y, z, radius, flatten across]
-    const g = at(out, x, z); g.position.y = G; g.scale.setScalar(k); cyl(g, trunkR * 0.7, trunkR, trunkH, '#7d5a3d', 0, trunkH / 2, 0);
-    blobs.forEach(([bx, by, bz, br, f = 1], i) => leafy(g, br, colors[i % colors.length], bx, by, bz, 1, 1, f));
+  // ---------- the trees: each a little different, with its crown free to sway ----------
+  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, between = (a, b) => a + rnd() * (b - a);
+  const PALETTES = [['#4f9440', '#5da548', '#6cb352'], ['#3f8447', '#55a05a', '#6bb862'], ['#5f9a3a', '#78b348', '#8cc455'], ['#468a52', '#4f9d6a', '#62b27a']];
+  const SHAPES = [ // big crowns as [x, y, z, radius]: round, tall and narrow, wide, in layers, lopsided
+    [[0, 7, 0, 2.2], [1.4, 5, 0.5, 1.6], [-1.3, 4.6, -0.6, 1.7], [0.2, 8, 0.2, 1.3], [-0.5, 3.5, 1.1, 1.2], [1, 5.8, -1.3, 1.4]],
+    [[0, 6.5, 0, 1.8], [0.3, 4.6, 0.2, 1.5], [-0.3, 8.2, 0, 1.2], [0.5, 3.4, -0.4, 1.1], [-0.6, 5.5, 0.4, 1.3]],
+    [[0, 5.5, 0, 2.4], [1.8, 4.6, 0.4, 1.7], [-1.7, 4.4, -0.3, 1.7], [0.3, 7, 0, 1.5], [0.2, 3.6, 1.5, 1.2], [-0.5, 3.5, -1.4, 1.2]],
+    [[0, 3.8, 0, 1.9], [0, 5.6, 0, 1.6], [0, 7.2, 0, 1.2], [1.3, 4.4, 0.8, 1.2], [-1.2, 4.8, -0.9, 1.3]],
+    [[0.8, 6.6, 0.2, 2.1], [-1.2, 5, -0.5, 1.7], [1.9, 4.4, 0.9, 1.4], [-0.2, 8, 0, 1.2], [-1.8, 3.8, 1, 1.1]]];
+  const crown = (g, amp, speed) => { merge(g); g.userData.alive = true; sway.push({ g, amp, speed, phase: rnd() * 6.28 }); }; // the crown joins into a few meshes, and stays free to move
+  const tree = (x, z, k, trunkH, trunkR, blobs, palette, shape = 0) => { // blobs are [x, y, z, radius, flatten across]
+    const g = at(out, x, z); g.position.y = G; g.scale.setScalar(k); g.rotation.y = rnd() * 6.28; cyl(g, trunkR * 0.7, trunkR, trunkH, '#7d5a3d', 0, trunkH / 2, 0);
+    const top = new THREE.Group(); g.add(top);
+    blobs.forEach(([bx, by, bz, br, f = 1], i) => leafy(top, br * between(0.9, 1.1), PALETTES[palette][i % 3], bx + between(-0.2, 0.2), by, bz + between(-0.2, 0.2), 1, 1, f));
+    crown(top, 0.012 + 0.01 / k, between(0.7, 1.1));
     wall(x - trunkR * k - 0.1, z - trunkR * k - 0.1, x + trunkR * k + 0.1, z + trunkR * k + 0.1);
+    return { k: +k.toFixed(3), colour: palette, shape };
   };
-  const BIG = [[0, 7, 0, 2.2], [1.4, 5, 0.5, 1.6], [-1.3, 4.6, -0.6, 1.7], [0.2, 8, 0.2, 1.3], [-0.5, 3.5, 1.1, 1.2], [1, 5.8, -1.3, 1.4]], GREEN = ['#4f9440', '#5da548', '#6cb352'];
-  lm.bigTrees = [[35.3, 10.9], [46.5, 10.9], [46.5, 6.4], [28.4, 15.7], [12.4, 5.9]].map(([x, y]) => { tree(X(x), Z(y), TREE_K, 6, 0.3, BIG, GREEN); return [X(x), Z(y)]; });
-  lm.tallTrees = [[34, 16], [45, 16]].map(([x, y]) => { tree(X(x), Z(y), TREE_K, 7, 0.2, [[0, 7.6, 0, 3.3, 0.3], [0, 9.6, 0, 1.8, 0.3]], GREEN); return [X(x), Z(y)]; }); // flat cut-outs, tall and thin
-  lm.smallTrees = [[35.35, 6.45], [38.45, 6.3], [42.6, 6.3]].map(([x, y]) => { tree(X(x), Z(y), 1, 2, 0.12, [[0, 2.7, 0, 1.15, 0.9]], GREEN); return [X(x), Z(y)]; });
-  lm.saplings = [[31.1, 6.15], [31.1, 8.25], [31.1, 10.15], [29.1, 6.25], [29.1, 8.25]].map(([x, y]) => { tree(X(x), Z(y), 1, 1.8, 0.05, [[0, 2.3, 0, 0.5]], GREEN); return [X(x), Z(y)]; });
+  const SIZES = [1, 1.14, 1.08, 0.95, 0.88], BIG_AT = [[35.3, 10.9], [46.5, 10.9], [46.5, 6.4], [28.4, 15.7], [12.4, 5.9]];
+  lm.treeLooks = BIG_AT.map(([x, y], i) => tree(X(x), Z(y), TREE_K * SIZES[i], 6, 0.3, SHAPES[i], [0, 1, 2, 3, 0][i], i));
+  lm.bigTrees = BIG_AT.map(([x, y]) => [X(x), Z(y)]);
+  lm.tallTrees = [[34, 16], [45, 16]].map(([x, y], i) => { tree(X(x), Z(y), TREE_K * (i ? 1.05 : 0.95), 7, 0.2, [[0, 7.6, 0, 3.3, 0.3], [0, 9.6, 0, 1.8, 0.3]], i + 1); return [X(x), Z(y)]; }); // flat cut-outs, tall and thin
+  lm.smallTrees = [[35.35, 6.45], [38.45, 6.3], [42.6, 6.3]].map(([x, y], i) => { tree(X(x), Z(y), between(0.9, 1.1), 2, 0.12, [[0, 2.7, 0, 1.15, 0.9]], i % 4); return [X(x), Z(y)]; });
+  lm.saplings = [[31.1, 6.15], [31.1, 8.25], [31.1, 10.15], [29.1, 6.25], [29.1, 8.25]].map(([x, y], i) => { tree(X(x), Z(y), between(0.9, 1.15), 1.8, 0.05, [[0, 2.3, 0, 0.5]], (i + 1) % 4); return [X(x), Z(y)]; });
 
   // ---------- palms along the back wall ----------
   lm.palms = [23.4, 25.4, 27.4, 29.4, 31.0, 33.6, 36.0, 38.4, 40.8, 43.2, 45.6].map((px, n) => {
     const x = X(px), z = Z(18.2), g = at(out, x, z, n * 0.9); g.position.y = G; g.scale.setScalar(0.9 + (n % 3) * 0.12); cyl(g, 0.08, 0.13, 2.2, '#a8b56a', 0, 1.1, 0);
-    for (let i = 0; i < 8; i++) { const h = new THREE.Group(); h.position.y = 2.15; h.rotation.set(0, i * 0.8, 0); g.add(h); const l = ball(h, 0.55, i % 2 ? '#5aa13a' : '#6db33f', 0, 0.1, 0.5); l.scale.set(0.28, 0.05, 1.1); l.rotation.x = -0.5 + (n % 3) * 0.2; }
+    const top = new THREE.Group(); g.add(top);
+    for (let i = 0; i < 8; i++) { const h = new THREE.Group(); h.position.y = 2.15; h.rotation.set(0, i * 0.8, 0); top.add(h); const l = ball(h, 0.55, i % 2 ? '#5aa13a' : '#6db33f', 0, 0.1, 0.5); l.scale.set(0.28, 0.05, 1.1); l.rotation.x = -0.5 + (n % 3) * 0.2; }
+    crown(top, 0.03, between(0.9, 1.4));
     wall(x - 0.14, z - 0.14, x + 0.14, z + 0.14); return [x, z];
   });
 

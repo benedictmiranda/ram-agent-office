@@ -18,11 +18,21 @@ export function person(parent, { skin = 0, hair = '#241b18', shirt = '#2d4688', 
   const eyes = [], arms = [], legs = [];
   for (const s of [-1, 1]) { const e = ball(head, 0.024, DARK, s * 0.07, -0.005, 0.178); e.scale.set(0.85, 1.25, 0.5); eyes.push(e); }
   const mouth = ball(head, 0.02, '#8c3b32', 0, -0.075, 0.172); mouth.scale.set(1.2, 0.2, 0.4);
+  const ears = [-1, 1].map((s) => { const e = ball(head, 0.045, sk, s * 0.195, -0.015, 0); e.scale.set(0.45, 1, 0.8); return e; });
+  const nose = ball(head, 0.026, sk, 0, -0.035, 0.192); nose.scale.set(0.8, 1, 0.9);
+  const brows = [-1, 1].map((s) => { const b = box(head, 0.075, 0.014, 0.014, hair, s * 0.07, 0.065, 0.178, { rz: -s * 0.14, shadow: false }); b.userData.y = 0.065; return b; });
+  if (style === 'short') soft(head, 0.2, 0.05, 0.06, hair, 0.01, 0.15, 0.13, { rx: 0.5 }); // a fringe
+  const neck = cyl(body, 0.055, 0.062, 0.09, sk, 0, by + 0.2, 0.005);
+  const collar = add(body, new THREE.TorusGeometry(0.082, 0.02, 8, 18), M('#f4f5f7'), 0, by + 0.178, 0.008, { rx: Math.PI / 2 });
+  add(body, new THREE.TorusGeometry(0.117, 0.012, 6, 20), M('#3a2d25'), 0, by - 0.085, 0, { rx: Math.PI / 2 }); box(body, 0.04, 0.03, 0.012, '#c9a23a', 0, by - 0.085, 0.118); // belt and buckle
+  box(body, 0.012, 0.15, 0.01, '#2d4688', 0, by + 0.1, 0.112, { rx: -0.1 }); const card = box(body, 0.055, 0.075, 0.008, '#ffffff', 0, by + 0.03, 0.118); box(card, 0.055, 0.02, 0.01, '#e9574a', 0, 0.027, 0); // the badge on its strap
+  box(body, 0.05, 0.045, 0.008, new THREE.Color(shirt).offsetHSL(0, 0, 0.1), -0.065, by + 0.07, 0.115); // a pocket
   for (const s of [-1, 1]) {
     const a = new THREE.Group(); a.position.set(s * 0.135, by + 0.08, 0);
     add(a, new THREE.CapsuleGeometry(0.036, 0.13, 4, 10), sh, 0, -0.08, 0); ball(a, 0.04, sk, 0, -0.18, 0); body.add(a); arms.push(a);
+    add(a, new THREE.TorusGeometry(0.038, 0.01, 6, 12), M('#f4f5f7'), 0, -0.145, 0, { rx: Math.PI / 2 }); ball(a, 0.016, sk, s * -0.025, -0.175, 0.032); // a cuff and a thumb
     const l = new THREE.Group(); l.position.set(s * 0.06, 0.29, 0);
-    add(l, new THREE.CapsuleGeometry(0.05, 0.14, 4, 10), pants, 0, -0.1, 0); soft(l, 0.09, 0.06, 0.14, '#f2f2f2', 0, -0.25, 0.025); body.add(l); legs.push(l);
+    add(l, new THREE.CapsuleGeometry(0.05, 0.14, 4, 10), pants, 0, -0.1, 0); soft(l, 0.09, 0.06, 0.14, '#f2f2f2', 0, -0.25, 0.025); box(l, 0.095, 0.014, 0.15, '#3a3f4d', 0, -0.285, 0.025); ball(l, 0.036, '#e4e6ea', 0, -0.255, 0.085); body.add(l); legs.push(l); // a shoe with a sole and a toe cap
   }
   const held = {}, hold = (name, build) => { const h = new THREE.Group(); h.position.set(0, -0.19, 0.03); build(h); h.visible = false; arms[1].add(h); held[name] = h; };
   hold('mug', (h) => { cyl(h, 0.034, 0.03, 0.07, '#ffffff', 0, 0, 0.03, { rx: Math.PI / 2 }); });
@@ -35,7 +45,7 @@ export function person(parent, { skin = 0, hair = '#241b18', shirt = '#2d4688', 
   hold('spoon', (h) => { cyl(h, 0.007, 0.007, 0.11, '#aab2c0', 0, 0, 0.06, { rx: Math.PI / 2 }); ball(h, 0.018, '#aab2c0', 0, 0, 0.12); });
   hold('feed', (h) => { soft(h, 0.09, 0.1, 0.07, '#c8a165', 0, 0, 0.03); });
   parent.add(g);
-  return { id, g, body, head, arms, legs, eyes, mouth, held, phase: Math.random() * 9 };
+  return { id, g, body, head, arms, legs, eyes, mouth, ears, nose, brows, neck, collar, card, held, phase: Math.random() * 9 };
 }
 
 const HOLDS = { cook: 'ladle', eat: 'spoon', feed: 'feed', coffee: 'mug', phone: 'phone', water: 'can', wipe: 'cloth', read: 'book', tinker: 'tool' };
@@ -70,6 +80,7 @@ export function animate(a, t, dt) {
   for (const [name, h] of Object.entries(p.held)) h.visible = !a.moving && !a.asleep && HOLDS[doing] === name;
   const lids = a.asleep ? 0.12 : (k % 4) < 0.12 ? 0.15 : 1.25; for (const eye of p.eyes) eye.scale.y = lids;
   p.mouth.scale.y = a.saying && !a.asleep ? 0.35 + Math.abs(Math.sin(k * 9)) * 0.9 : 0.2;
+  const lift = a.saying && !a.asleep ? 0.012 + Math.abs(Math.sin(k * 5)) * 0.006 : 0; for (const b of p.brows) b.position.y = b.userData.y + lift; // the brows rise when they talk
   p.g.position.set(a.x, a.y, a.z); p.g.rotation.y = a.rot;
 }
 
@@ -83,17 +94,20 @@ export function dog(parent) {
   const head = new THREE.Group(); head.position.set(0, 0.14, 0.28); torso.add(head);
   ball(head, 0.105, coat, 0, 0, 0); soft(head, 0.09, 0.07, 0.11, light, 0, -0.03, 0.1); ball(head, 0.024, dark, 0, -0.012, 0.16);
   const eyes = [-1, 1].map((s) => ball(head, 0.017, dark, s * 0.045, 0.025, 0.093));
-  for (const s of [-1, 1]) soft(head, 0.045, 0.11, 0.06, '#8a5a30', s * 0.098, 0.015, -0.01, { rz: s * 0.35 });
+  const ears = [-1, 1].map((s) => { const e = soft(head, 0.045, 0.11, 0.06, '#8a5a30', s * 0.098, 0.015, -0.01, { rz: s * 0.35 }); e.userData.rz = s * 0.35; return e; });
+  const tongue = soft(head, 0.035, 0.012, 0.06, '#e58c9c', 0, -0.075, 0.175); tongue.visible = false;
+  soft(head, 0.05, 0.05, 0.12, coat, 0, 0.02, 0.1); for (const s of [-1, 1]) { ball(head, 0.045, light, s * 0.07, -0.04, 0.06); ball(head, 0.015, '#8a5a30', s * 0.045, 0.062, 0.09); } // a muzzle, cheeks and brow spots
+  soft(torso, 0.18, 0.05, 0.2, '#a86f38', 0, 0.09, 0.1); // a darker saddle patch
   add(torso, new THREE.TorusGeometry(0.082, 0.015, 8, 20), M('#d6392b'), 0, 0.07, 0.23, { rx: Math.PI / 2.6 }); ball(torso, 0.022, '#f2c230', 0, -0.015, 0.31);
   const tail = new THREE.Group(); tail.position.set(0, 0.05, -0.08); torso.add(tail);
-  add(tail, new THREE.CapsuleGeometry(0.028, 0.16, 4, 10), coat, 0, 0.07, -0.07, { rx: -0.8 });
+  add(tail, new THREE.CapsuleGeometry(0.028, 0.16, 4, 10), coat, 0, 0.07, -0.07, { rx: -0.8 }); ball(tail, 0.03, light, 0, 0.14, -0.15); // a pale tip
   const legs = [];
   for (const [x, z] of [[-0.065, 0.13], [0.065, 0.13], [-0.07, -0.13], [0.07, -0.13]]) {
     const l = new THREE.Group(); l.position.set(x, 0.19, z); g.add(l);
-    add(l, new THREE.CapsuleGeometry(0.033, 0.11, 4, 10), coat, 0, -0.085, 0); soft(l, 0.07, 0.04, 0.09, light, 0, -0.165, 0.015); legs.push(l);
+    add(l, new THREE.CapsuleGeometry(0.033, 0.11, 4, 10), coat, 0, -0.085, 0); soft(l, 0.07, 0.04, 0.09, light, 0, -0.165, 0.015); ball(l, 0.018, dark, 0, -0.185, 0.04); legs.push(l); // and a dark toe pad
   }
   g.scale.setScalar(1.12); parent.add(g);
-  return { g, torso, head, tail, legs, eyes, phase: 2 };
+  return { g, torso, head, tail, legs, eyes, ears, tongue, phase: 2 };
 }
 /** Trot, sit, lie down, sniff and wag. */
 export function animateDog(d, t, dt) {
@@ -107,5 +121,7 @@ export function animateDog(d, t, dt) {
   to(p.head.rotation, 'y', d.moving || d.doing === 'sleep' ? 0 : Math.sin(t * 0.7) * 0.5);
   p.tail.rotation.y = d.doing === 'sleep' ? 0 : Math.sin(t * (sit || d.moving ? 13 : 6)) * (low ? 0.3 : 0.6);
   for (const eye of p.eyes) eye.scale.y = d.doing === 'sleep' || (t % 3.6) < 0.1 ? 0.15 : 1;
+  p.ears.forEach((ear, i) => to(ear.rotation, 'z', ear.userData.rz + (d.moving ? Math.sin(w * 2 + i * 1.5) * (d.run ? 0.5 : 0.22) : 0))); // the ears flop when it moves
+  p.tongue.visible = !!d.run && d.doing !== 'sleep'; if (p.tongue.visible) p.tongue.scale.z = 1 + Math.sin(t * 14) * 0.2; // and the tongue is out when it runs
   p.g.position.set(d.x, d.y, d.z); p.g.rotation.y = d.rot;
 }

@@ -3,7 +3,7 @@
 // Its place in the lot comes from lot.js; heights are measured from the ground.
 import * as THREE from '/vendor/three.module.min.js';
 import { X, Z } from './lot.js';
-import { DARK, M, WHITE, WOOD, WOOD2, add, box } from './kit.js';
+import { DARK, M, WHITE, WOOD, WOOD2, add, box, ribbed } from './kit.js';
 
 const STONE = '#e6e2d8', CONCRETE = '#c9ced8', ROOF = '#d9dde6', EDGE = '#8b93a3', FLOOR = '#9aa1ae';
 
@@ -52,11 +52,12 @@ export function buildSecondHouse(out, G, block) {
 
   // ---------- the one big roof: high on the west edge, low on the east, hanging over the front and the east side by a metre ----------
   const roof = group('second-roof'), tilt = Math.atan2(1.25, 4.5), slope = Math.hypot(4.5, 1.25), cx = 21.75, top = (4.5 + 3.25) / 2;
-  box(roof, slope, 0.18, 7.2, ROOF, lx(cx) - 0.09 * Math.sin(tilt), ly(top - 0.09 * Math.cos(tilt)), lz(10.0), { rz: -tilt });
+  box(roof, slope, 0.18, 7.2, ribbed(ROOF, 'v', slope, 7.2, 0.3), lx(cx) - 0.09 * Math.sin(tilt), ly(top - 0.09 * Math.cos(tilt)), lz(10.0), { rz: -tilt }); // with its ridges running down the slope
+  box(roof, slope, 0.07, 0.1, '#7d8696', lx(cx) - 0.09 * Math.sin(tilt), ly(top - 0.27 * Math.cos(tilt)), lz(6.4) + 0.1, { rz: -tilt }); // and a gutter along the front edge
   box(roof, slope, 0.3, 0.06, EDGE, lx(cx) - 0.09 * Math.sin(tilt), ly(top - 0.2 * Math.cos(tilt)), lz(6.4) + 0.03, { rz: -tilt });
 
   // ---------- the porch: a flat roof on a slatted screen and a column, a raised floor and wide low steps ----------
-  const porch = group('second-porch-roof'); part(porch, [15.75, 20.75], [3.9, 7.4], [2.6, 2.75], ROOF); part(porch, [15.75, 20.75], [3.85, 3.92], [2.45, 2.8], EDGE);
+  const porch = group('second-porch-roof'); part(porch, [15.75, 20.75], [3.9, 7.4], [2.6, 2.75], ribbed(ROOF, 'v', 5, 3.5, 0.3)); part(porch, [15.75, 20.75], [3.85, 3.92], [2.45, 2.8], EDGE);
   part(group('second-porch-floor'), [15.75, 20.75], [5.2, 7.4], [0, 0.45], STONE);
   const steps = group('second-steps'); part(steps, [15.75, 20.75], [3.9, 4.55], [0, 0.15], STONE); part(steps, [15.9, 20.6], [4.55, 5.2], [0, 0.3], STONE);
   for (let i = 0; i < 7; i++) part(house, [15.85 + i * 0.12, 15.92 + i * 0.12], [4.0, 4.3], [0.15, 2.6], WOOD2);

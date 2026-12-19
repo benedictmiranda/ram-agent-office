@@ -4,12 +4,14 @@ import * as THREE from '/vendor/three.module.min.js';
 import { OrbitControls } from '/vendor/OrbitControls.js';
 import { EMPTY, tagHTML } from '../ui.js';
 import { buildCast, wantOf } from './cast.js';
+import { createAmbient } from './ambient.js';
 import { createDog } from './dog.js';
 import { buildHouse } from './house.js';
 import { createLife } from './life.js';
 import { animate, animateDog, dog, person } from './people.js';
 import { GROUND, buildSite, height } from './site.js';
 import { LOT } from './lot.js';
+import { createSky, sunDirection } from './sky.js';
 import { paths } from './walk.js';
 
 const LOOK = new THREE.Vector3(0.36, 1.1, 1).normalize(), OUTSIDE = new THREE.Vector3(0.3, 0.5, 1).normalize(), TALL = new THREE.Vector3(1, 1.3, 0.14).normalize(); // a tall window looks along the lot
@@ -27,6 +29,9 @@ export function createOffice(stage, on) {
   Object.assign(controls, { enableDamping: true, maxPolarAngle: 1.32, minPolarAngle: 0.15, minDistance: 4, maxDistance: 150 });
 
   // ---------- light ----------
+  const around = createAmbient(scene, GROUND); // birds, butterflies, cloud shadows, field workers and a tricycle
+  const heaven = createSky(scene); scene.fog = new THREE.Fog('#d7ebf6', 90, 250); // haze only far away, so the lot itself stays clear
+  const MOON = new THREE.Vector3(-0.5, 1.5, 0.75).normalize(), WARM = new THREE.Color('#ffb98a'), WHITE = new THREE.Color('#fff4e2');
   const sky = new THREE.HemisphereLight('#ffffff', '#b9bfcc', 1.9), sun = new THREE.DirectionalLight('#fff4e2', 2.3);
   sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
   sun.position.set(MID.x - REACH * 0.5, REACH * 1.5, REACH * 0.75); sun.target.position.copy(MID);
@@ -36,16 +41,22 @@ export function createOffice(stage, on) {
     const l = new THREE.PointLight('#ffd9a0', n, far, 1.6); l.position.set(x, y, z); l.userData.full = n; inside.add(l);
   }
   scene.add(sky, sun, sun.target, inside);
-  let mode = null, working = false; // 'day', 'evening' or 'night', from the laptop's clock
-  function light(m) {
+  let mode = null, working = false, hourNow = 12; // 'day', 'evening' or 'night', from the laptop's clock
+  function aimSun() { // the sun crosses the sky with the clock, and the moon stays up at night
+    const d = mode === 'night' ? MOON : sunDirection(hourNow, roofOn ? 0.6 : 1);
+    sun.position.copy(MID).addScaledVector(d, REACH * 1.8);
+    if (mode === 'day') { const k = Math.min(1, Math.max(0, (d.y - 0.3) / 0.5)); sun.color.copy(WARM).lerp(WHITE, k); sun.intensity = 1.5 + 0.8 * k; }
+  }
+  function light(m, hour = 12) {
     const dark = m !== 'day', deep = m === 'night';
     if (m !== mode) {
       mode = m; inside.visible = dark; site.night(dark); life.setMode(m);
-      scene.background = new THREE.Color(deep ? '#141c2d' : dark ? '#28324c' : '#a5c56a');
+      scene.background = new THREE.Color(deep ? '#141c2d' : dark ? '#28324c' : '#a5c56a'); scene.fog.color.set(heaven.set(m));
       sky.color.set(dark ? '#93a6d8' : '#ffffff'); sky.groundColor.set(dark ? '#3a4560' : '#b9bfcc'); sky.intensity = deep ? 0.75 : dark ? 1.05 : 1.9;
       sun.color.set(deep ? '#a9bdf5' : dark ? '#e6bfd6' : '#fff4e2'); sun.intensity = deep ? 0.55 : dark ? 0.8 : 2.3;
       document.body.classList.toggle('night', dark);
     }
+    hourNow = hour; aimSun();
     inside.children.forEach((l, i) => { l.intensity = l.userData.full * (deep && i < 4 && !working ? 0.22 : 1); }); // lights out in the house when nobody is up
   }
 
@@ -58,15 +69,15 @@ export function createOffice(stage, on) {
   const guard = Object.assign(cast.guard, { p: person(scene, { id: 'guard', ...cast.guard.look }), bub: el('div', 'bub') });
   const life = createLife({ agents: Object.values(agents), guard, spots: cast.spots, way, height });
   const kal = Object.assign(createDog({ way, height, people: life.everyone, ...cast.kal }), { p: dog(scene), tag: el('button', 'tag dog'), bub: el('div', 'bub') });
-  const desks = house.seats.filter((s) => EMPTY[s.id]).map((s) => ({ ...s, tag: tag(s.id, 'tag empty', `<i></i>${EMPTY[s.id][0]}, empty desk`) }));
+  const desks = house.seats.filter((s) => EMPTY[s.id]).map((s) => ({ ...s, tag: tag(s.id, 'tag empty', `<i></i><span>${EMPTY[s.id][0]}, empty desk</span>`) }));
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.53, 48), new THREE.MeshBasicMaterial({ color: '#2d4688', transparent: true, opacity: 0.85 }));
   ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
 
   const seen = new Set();
   function update(view, now) {
-    const hour = new Date(now).getHours();
+    const when = new Date(now), hour = when.getHours();
     working = Object.values(view).some((v) => v.state === 'working');
-    light(hour >= 22 || hour < 6 ? 'night' : hour >= 18 ? 'evening' : 'day');
+    light(hour >= 22 || hour < 6 ? 'night' : hour >= 18 ? 'evening' : 'day', hour + when.getMinutes() / 60);
     for (const a of Object.values(agents)) {
       const v = view[a.id], html = tagHTML(v);
       if (html !== a.html) a.tag.innerHTML = a.html = html;
@@ -147,11 +158,11 @@ export function createOffice(stage, on) {
 
   let active = true, next = 0, last = 0, time = 0;
   function picture(dt = 0) { // a dt of 0 is a still picture: everyone settles into their pose at once
-    if (!still && dt) { time += dt; life.step(dt); kal.step(dt, mode); site.animate(time); }
+    if (!still && dt) { time += dt; life.step(dt); kal.step(dt, mode); site.animate(time); around.step(dt, mode); }
     for (const a of life.everyone) animate(a, time, dt || 1);
     animateDog(kal, time, dt || 1);
     if (follow) { ring.visible = follow !== kal && !follow.asleep; ring.position.set(follow.x, (follow.y ?? 0) + 0.02, follow.z); } else ring.visible = false;
-    labels(); renderer.render(scene, camera);
+    heaven.follow(camera); labels(); renderer.render(scene, camera);
   }
   function frame(ms) {
     next = requestAnimationFrame(frame);
@@ -171,13 +182,17 @@ export function createOffice(stage, on) {
 
   stage.prepend(renderer.domElement); light('day'); resize();
   const roof = document.querySelector('#roof');
-  if (roof) { roof.hidden = false; roof.onclick = () => { roofOn = !roofOn; site.top.visible = roofOn; sun.position.y = REACH * (roofOn ? 0.8 : 1.5); roof.textContent = roofOn ? 'Take the roof off' : 'Put the roof on'; if (!follow) aim(); }; }
+  if (roof) { roof.hidden = false; roof.onclick = () => { roofOn = !roofOn; site.top.visible = roofOn; aimSun(); roof.textContent = roofOn ? 'Take the roof off' : 'Put the roof on'; if (!follow) aim(); }; }
   const api = {
     update, whole: () => { open = null; follow = null; aim(); },
     open(id) { open = id; follow = id ? agents[id] : null; for (const e of stage.querySelectorAll('.tag')) e.classList.toggle('on', e.dataset.who === id); aim(); },
     setActive(is) { active = is; run(); },
     /** Lets the office day run on without drawing it. The tests use this, so a slow laptop does not make them wait. */
-    fastForward(seconds) { for (let s = 0; s < seconds; s += 0.05) { life.step(0.05); kal.step(0.05, mode); } picture(); },
+    fastForward(seconds) { for (let s = 0; s < seconds; s += 0.05) { life.step(0.05); kal.step(0.05, mode); around.step(0.05, mode); } picture(); },
+    /** The birds, butterflies, cloud shadows, field workers and tricycle. The tests look at this. */
+    ambient() { return around.info(); },
+    /** The sky, sun, haze and lamp glow as they are drawn now. The tests look at this. */
+    look() { const s = heaven.info(); return { sun: { x: sun.position.x - MID.x, y: sun.position.y, z: sun.position.z - MID.z, intensity: sun.intensity }, sky: s, stars: s.stars, fog: { near: scene.fog.near, far: scene.fog.far }, glow: site.glow.visible ? site.glow.children.filter((o) => o.isSprite).length : 0 }; },
     /** Where someone is and what they are doing. The tests look at this. */
     where(id) { const a = agents[id]; return a && { x: a.x, z: a.z, at: a.at === a.desk ? 'desk' : a.at === a.sleep ? 'bed' : null, asleep: !!a.asleep, doing: a.doing }; },
   };
