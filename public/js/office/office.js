@@ -9,11 +9,12 @@ import { buildHouse } from './house.js';
 import { createLife } from './life.js';
 import { animate, animateDog, dog, person } from './people.js';
 import { GROUND, buildSite, height } from './site.js';
+import { LOT } from './lot.js';
 import { paths } from './walk.js';
 
 const LOOK = new THREE.Vector3(0.36, 1.1, 1).normalize(), OUTSIDE = new THREE.Vector3(0.3, 0.5, 1).normalize(), TALL = new THREE.Vector3(1, 1.3, 0.14).normalize(); // a tall window looks along the lot
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const MID = new THREE.Vector3(15.8, 0, 0.8), REACH = 27; // the middle of the lot, and how far the sun's shadows reach
+const MID = new THREE.Vector3((LOT.w + LOT.e) / 2, 0, (LOT.n + LOT.s) / 2), REACH = 27; // the middle of the lot, and how far the sun's shadows reach
 
 /** @param on {{ onOpen(id), onMove() }} */
 export function createOffice(stage, on) {
@@ -31,7 +32,7 @@ export function createOffice(stage, on) {
   sun.position.set(MID.x - REACH * 0.5, REACH * 1.5, REACH * 0.75); sun.target.position.copy(MID);
   Object.assign(sun.shadow.camera, { left: -REACH, right: REACH, top: REACH, bottom: -REACH, near: 0.1, far: REACH * 4 });
   const inside = new THREE.Group(); // the lights indoors and by the paths, for the evening and the night
-  for (const [x, z, n = 9, y = 1.9, far = 8] of [[-2.2, -2], [-2.2, 3], [2.6, -3.6], [2.6, 3.6], [9.6, 1.3, 12, 1.7, 7], [8.4, 9.2, 10, 1.9, 8], [-6.2, -4, 7, 1.4, 8], [24.8, 8.6, 7, 1.5, 7], [-5.4, 9.4, 5, 1.2, 6]]) {
+  for (const [x, z, n = 9, y = 1.9, far = 8] of [[-2.2, -2], [-2.2, 3], [2.6, -3.6], [2.6, 3.6], [8.4, 4, 12, 1.7, 7], [5.8, 7.6, 10, 1.9, 8], [-1, -7, 7, 1.4, 8], [21.9, 7.5, 7, 1.5, 7], [-5.8, 7.8, 5, 1.2, 6]]) {
     const l = new THREE.PointLight('#ffd9a0', n, far, 1.6); l.position.set(x, y, z); l.userData.full = n; inside.add(l);
   }
   scene.add(sky, sun, sun.target, inside);
@@ -92,7 +93,7 @@ export function createOffice(stage, on) {
     camera.clearViewOffset();
     if (follow) { goal.t.set(follow.x, 0.45, follow.z); goal.d = narrow() ? 15 : 12.5; goal.dir = LOOK; } else {
       const tall = size.x / size.y < 0.8, points = []; goal.t.copy(MID); goal.dir = tall ? TALL : roofOn ? OUTSIDE : LOOK;
-      for (const x of [-7.6, 39.2]) for (const z of [-10.4, 11.6]) for (const y of [GROUND, 1]) points.push(new THREE.Vector3(x, y, z));
+      for (const x of [LOT.w, LOT.e]) for (const z of [LOT.n, LOT.s + 0.2]) for (const y of [GROUND, 1]) points.push(new THREE.Vector3(x, y, z));
       const fits = (d) => {
         camera.position.copy(goal.t).addScaledVector(goal.dir, d); camera.lookAt(goal.t); camera.updateMatrixWorld();
         const seen = points.map((p) => p.clone().project(camera)), xs = seen.map((v) => v.x), ys = seen.map((v) => v.y), [a, b, c, e] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];

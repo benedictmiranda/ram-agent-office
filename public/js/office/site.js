@@ -1,8 +1,10 @@
-// The lot, from the owner's photos and the satellite picture, with the unfinished parts finished.
+// The lot, from the owner's photos and Sir Robert's 3D plan (see lot.js for how the plan's numbers become the lot's), with the unfinished parts finished.
 import * as THREE from '/vendor/three.module.min.js';
 import { DARK, M, STEEL, WHITE, WOOD, WOOD2, add, at, ball, box, cyl, glass, logoTex, merge, soft, tex } from './kit.js';
 import { blueCorners } from './house.js';
 import { buildSecondHouse } from './second-house.js';
+import { buildYard } from './yard.js';
+import { LOT } from './lot.js';
 
 const NAVY = '#24478f', STONE = '#e6e2d8', G = -0.36; // G: the ground is three steps below the floor
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, span = (a, b) => a + rnd() * (b - a);
@@ -32,12 +34,12 @@ export function buildSite() {
   for (let i = -3; i < 4; i++) for (let j = 0; j < 4; j++) tiled(17.4, 10.6, deep, 3, i * 18 + 4, -18.6 - j * 11.2, G - 0.04);
   for (let i = 0; i < 4; i++) for (let j = -1; j < 2; j++) tiled(12.2, 7.1, wet, 3, -15.1 - i * 12.8, j * 7.6 + 0.4, G - 0.04);
   for (let i = -3; i < 4; i++) for (let j = 0; j < 4; j++) tiled(14.4, 8.6, plots[Math.abs(i * 2 + j) % 3], 3.2, i * 15 + 3, 24 + j * 9.2, G - 0.04);
-  for (let i = 0; i < 3; i++) tiled(13, 21, deep, 3, 47 + i * 13.8, 0.5, G - 0.04);
-  tiled(320, 3.6, slab, 3.6, 0, 15.2, G - 0.03); // the farm road, concrete from end to end
-  flat(47, 22, '#b4d277', 15.75, 0.5, G - 0.02); // lawn
-  tiled(5.2, 17.6, slab, 2.6, 8.4, 4.6, G - 0.005); // driveway
-  tiled(2.6, 16, pavers, 1.3, -6.2, -2.3, G - 0.008); // covered walk
-  tiled(9.4, 4.7, pavers, 1.3, -0.2, -8, G - 0.008); // back patio
+  for (let i = 0; i < 3; i++) tiled(13, 21, deep, 3, 52 + i * 13.8, 0.5, G - 0.04);
+  tiled(320, 3.6, slab, 3.6, 0, 13.2, G - 0.03); // the farm road, concrete from end to end
+  flat(LOT.e - LOT.w, LOT.s - LOT.n, '#b4d277', (LOT.w + LOT.e) / 2, (LOT.n + LOT.s) / 2, G - 0.02); // lawn, inside the walls
+  tiled(5, 5.6, slab, 2.5, (LOT.gate[0] + LOT.gate[1]) / 2, 8.6, G - 0.005); // the drive from the gate to the road
+  tiled(10, 2.75, pavers, 1.3, -0.2, -7, G - 0.008); // back patio
+  tiled(2.6, 14, pavers, 1.3, -6.2, -1.5, G - 0.008); // covered walk
   tiled(11.2, 1.5, pavers, 1.3, 0.2, 8.1, G - 0.008); tiled(2, 0.5, pavers, 1.3, DOOR, 7.1, G - 0.007); // path to the front door
 
   // ---------- walls, railing and gate ----------
@@ -53,11 +55,11 @@ export function buildSite() {
       if (i < n) for (let b = 1; b < 9; b++) { const k = (i + b / 9) / n; box(out, 0.022, 0.38, 0.022, NAVY, x0 + (x1 - x0) * k, G + 0.8, z0 + (z1 - z0) * k, { shadow: false }); }
     }
   }
-  fence(-7.6, -10.4, -7.6, 11.4); fence(-7.6, -10.4, 39.2, -10.4); fence(-7.6, 11.4, 5.8, 11.4); fence(11, 11.4, 39.2, 11.4); fence(39.2, -10.4, 39.2, 11.4);
+  fence(LOT.w, LOT.n, LOT.w, LOT.s); fence(LOT.w, LOT.n, LOT.e, LOT.n); fence(LOT.w, LOT.s, LOT.gate[0], LOT.s); fence(LOT.gate[1], LOT.s, LOT.e, LOT.s); fence(LOT.e, LOT.n, LOT.e, LOT.s);
   { // the sliding gate, open, and the name by the entrance
-    const g = at(out, 12.75, 11.1); box(g, 3.3, 0.06, 0.05, NAVY, 0, G + 0.12, 0); box(g, 3.3, 0.06, 0.05, NAVY, 0, G + 1.02, 0); for (let i = 0; i <= 22; i++) box(g, 0.035, 0.9, 0.035, NAVY, -1.63 + i * 0.148, G + 0.57, 0); block(12.75, 11.1, 3.3, 0.1);
-    box(out, 5.2, 0.02, 0.08, STEEL, 8.4, G + 0.005, 11.4);
-    soft(out, 2.05, 0.74, 0.08, '#ffffff', 4.55, G + 0.72, 11.5); add(out, new THREE.PlaneGeometry(1.7, 0.58), new THREE.MeshBasicMaterial({ map: logoTex, transparent: true }), 4.55, G + 0.72, 11.546, { shadow: false });
+    const gx = LOT.gate[1] + 1.7, g = at(out, gx, LOT.s - 0.3); box(g, 3.3, 0.06, 0.05, NAVY, 0, G + 0.12, 0); box(g, 3.3, 0.06, 0.05, NAVY, 0, G + 1.02, 0); for (let i = 0; i <= 22; i++) box(g, 0.035, 0.9, 0.035, NAVY, -1.63 + i * 0.148, G + 0.57, 0); block(gx, LOT.s - 0.3, 3.3, 0.1);
+    box(out, LOT.gate[1] - LOT.gate[0], 0.02, 0.08, STEEL, (LOT.gate[0] + LOT.gate[1]) / 2, G + 0.005, LOT.s);
+    soft(out, 2.05, 0.74, 0.08, '#ffffff', 1.9, G + 0.72, LOT.s + 0.1); add(out, new THREE.PlaneGeometry(1.7, 0.58), new THREE.MeshBasicMaterial({ map: logoTex, transparent: true }), 1.9, G + 0.72, LOT.s + 0.146, { shadow: false });
   }
 
   // ---------- steps ----------
@@ -70,16 +72,18 @@ export function buildSite() {
     for (let i = 0; i < 6; i++) { const a = i * 1.05, l = ball(out, 0.13, i % 2 ? '#4c9a4f' : '#3a8346', x + Math.cos(a) * 0.1, G + 0.5 + (i % 3) * 0.09, 6.0 + Math.sin(a) * 0.1); l.scale.set(0.7, 1.4, 0.7); }
   }
 
-  // ---------- the covered walk and back patio: the steel frame, with its roof finished ----------
+  // ---------- the covered back patio: the steel frame, with its roof finished ----------
   {
     const y = 1.62, frame = M(NAVY, { roughness: 0.5 }), clear = glass('#eaf4ff', 0.09);
-    const roof = (x0, x1, z0, z1) => box(out, x1 - x0, 0.03, z1 - z0, clear, (x0 + x1) / 2, y + 0.05, (z0 + z1) / 2, { shadow: false });
-    roof(-7.45, -4.85, -8.7, 5.5); roof(-4.85, 2.3, -8.7, -5.65);
-    for (const z of [5.4, 3.06, 0.7, -1.65, -4, -6.35, -8.6]) { box(out, 2.6, 0.06, 0.06, frame, -6.15, y, z); cyl(out, 0.04, 0.04, y - G, frame, -7.3, (y + G) / 2, z); block(-7.3, z, 0.1, 0.1); }
-    for (const x of [-7.3, -4.95]) box(out, 0.05, 0.05, 14.1, frame, x, y, -1.6);
-    for (const z of [-8.6, -5.75]) box(out, 9.6, 0.05, 0.05, frame, -2.55, y, z);
-    for (const x of [-2.6, -0.1, 2.2]) { box(out, 0.06, 0.06, 2.95, frame, x, y, -7.15); cyl(out, 0.04, 0.04, y - G, frame, x, (y + G) / 2, -8.6); block(x, -8.6, 0.1, 0.1); }
-    for (const z of [4.2, -0.5, -5.2]) bulb(-6.15, y - 0.08, z, 0.06); for (const x of [-3.6, 1]) bulb(x, y - 0.08, -7.2, 0.06);
+    box(out, 9.65, 0.03, 2.65, clear, -0.025, y + 0.05, -6.98, { shadow: false }); // the back patio's roof
+    for (const z of [-8.25, -5.75]) box(out, 9.65, 0.05, 0.05, frame, -0.025, y, z);
+    for (const x of [-4.9, -2.4, 0.1, 2.6, 4.6]) { box(out, 0.06, 0.06, 2.5, frame, x, y, -7); cyl(out, 0.04, 0.04, y - G, frame, x, (y + G) / 2, -8.25); block(x, -8.25, 0.1, 0.1); }
+    for (const x of [-3.6, 1, 3.8]) bulb(x, y - 0.08, -7, 0.06);
+    // the covered walk down the west side of the office, joined to the patio
+    box(out, 2.6, 0.03, 13.8, clear, -6.15, y + 0.05, -1.7, { shadow: false });
+    for (const z of [5.4, 3.06, 0.7, -1.65, -4, -6.35, -8.25]) { box(out, 2.6, 0.06, 0.06, frame, -6.15, y, z); cyl(out, 0.04, 0.04, y - G, frame, -7.3, (y + G) / 2, z); block(-7.3, z, 0.1, 0.1); }
+    for (const x of [-7.3, -4.95]) box(out, 0.05, 0.05, 13.65, frame, x, y, -1.7);
+    for (const z of [4.2, -0.5, -5.2]) bulb(-6.15, y - 0.08, z, 0.06);
   }
   { // the work table in the covered walk
     const g = at(out, -7.02, -2.83); soft(g, 0.48, 0.05, 1.4, WOOD, 0, G + 0.5, 0); for (const x of [-1, 1]) for (const z of [-1, 1]) box(g, 0.045, 0.48, 0.045, DARK, x * 0.19, G + 0.24, z * 0.62); box(g, 0.4, 0.03, 1.25, DARK, 0, G + 0.16, 0);
@@ -87,20 +91,16 @@ export function buildSite() {
     soft(g, 0.3, 0.2, 0.34, '#2f6fd6', 0, G + 0.28, -0.35); soft(g, 0.3, 0.2, 0.34, '#c9402f', 0, G + 0.28, 0.1); block(-7.02, -2.83, 0.5, 1.4);
   }
   { // the solar panel and its box
-    const g = at(out, -6.1, -9.1), face = tex(256, 160, (c, w, h) => { c.fillStyle = '#1c3f86'; c.fillRect(0, 0, w, h); c.strokeStyle = '#dfe9fb'; c.lineWidth = 2; for (let i = 0; i <= 8; i++) { c.beginPath(); c.moveTo(i * 32, 0); c.lineTo(i * 32, h); c.stroke(); } for (let j = 0; j <= 4; j++) { c.beginPath(); c.moveTo(0, j * 40); c.lineTo(w, j * 40); c.stroke(); } });
+    const g = at(out, 6.3, -7.2), face = tex(256, 160, (c, w, h) => { c.fillStyle = '#1c3f86'; c.fillRect(0, 0, w, h); c.strokeStyle = '#dfe9fb'; c.lineWidth = 2; for (let i = 0; i <= 8; i++) { c.beginPath(); c.moveTo(i * 32, 0); c.lineTo(i * 32, h); c.stroke(); } for (let j = 0; j <= 4; j++) { c.beginPath(); c.moveTo(0, j * 40); c.lineTo(w, j * 40); c.stroke(); } });
     cyl(g, 0.34, 0.36, 0.08, STONE, 0, G + 0.04, 0); cyl(g, 0.045, 0.045, 1.5, WHITE, 0, G + 0.78, 0); soft(g, 0.32, 0.42, 0.18, '#ffffff', 0, G + 0.78, 0.1); box(g, 0.02, 0.08, 0.02, DARK, 0.1, G + 0.78, 0.2);
-    const p = new THREE.Group(); p.position.set(0, G + 1.56, 0); p.rotation.x = 0.5; g.add(p); box(p, 1.16, 0.05, 0.76, '#e8ecf3', 0, 0, 0); add(p, new THREE.PlaneGeometry(1.08, 0.68), new THREE.MeshStandardMaterial({ map: face, roughness: 0.25 }), 0, 0.028, 0, { rx: -Math.PI / 2, shadow: false }); block(-6.1, -9.1, 0.5, 0.5);
+    const p = new THREE.Group(); p.position.set(0, G + 1.56, 0); p.rotation.x = 0.5; g.add(p); box(p, 1.16, 0.05, 0.76, '#e8ecf3', 0, 0, 0); add(p, new THREE.PlaneGeometry(1.08, 0.68), new THREE.MeshStandardMaterial({ map: face, roughness: 0.25 }), 0, 0.028, 0, { rx: -Math.PI / 2, shadow: false }); block(6.3, -7.2, 0.5, 0.5);
   }
-  { // a bench at the back
-    const w = 1.35, g = at(out, -2.9, -9.85); for (let i = 0; i < 3; i++) box(g, w, 0.035, 0.11, WOOD, 0, G + 0.26, -0.13 + i * 0.13); for (const y of [0.42, 0.54]) box(g, w, 0.09, 0.03, WOOD, 0, G + y, -0.23);
-    for (const s of [-1, 1]) { box(g, 0.05, 0.26, 0.36, NAVY, s * (w / 2 - 0.12), G + 0.13, 0); box(g, 0.05, 0.36, 0.04, NAVY, s * (w / 2 - 0.12), G + 0.42, -0.25); } block(-2.9, -9.85, w, 0.5);
+  { // a bench at the back, against the north wall
+    const w = 1.35, g = at(out, 1.2, -8); for (let i = 0; i < 3; i++) box(g, w, 0.035, 0.11, WOOD, 0, G + 0.26, -0.13 + i * 0.13); for (const y of [0.42, 0.54]) box(g, w, 0.09, 0.03, WOOD, 0, G + y, -0.23);
+    for (const s of [-1, 1]) { box(g, 0.05, 0.26, 0.36, NAVY, s * (w / 2 - 0.12), G + 0.13, 0); box(g, 0.05, 0.36, 0.04, NAVY, s * (w / 2 - 0.12), G + 0.42, -0.25); } block(1.2, -8, w, 0.5);
   }
 
   // ---------- trees, bananas, garden ----------
-  function shade(x, z, k = 1) { // a talisay: a straight trunk with branches in flat layers
-    const g = at(out, x, z); g.position.y = G; g.scale.setScalar(k); cyl(g, 0.1, 0.16, 2.5, '#8a6a4c', 0, 1.2, 0);
-    for (const [y, r, n, c] of [[1.75, 1.15, 7, '#4f9440'], [2.4, 0.95, 6, '#5da548'], [3, 0.6, 4, '#6cb352']]) { for (let i = 0; i < n; i++) { const a = i / n * 7 + y, b = ball(g, r * 0.56, c, Math.cos(a) * r * 0.72, y + span(-0.08, 0.1), Math.sin(a) * r * 0.72); b.scale.y = 0.36; } const m = ball(g, r * 0.7, c, 0, y + 0.1, 0); m.scale.y = 0.4; }
-  }
   function tree(x, z, k = 1, c = ['#5f9f43', '#79b552']) { const g = at(out, x, z); g.position.y = G; g.scale.setScalar(k); cyl(g, 0.06, 0.09, 0.8, '#7d5536', 0, 0.35, 0); const a = ball(g, 0.6, c[0], 0, 1.1, 0); a.scale.y = 0.92; ball(g, 0.4, c[1], 0.2, 1.42, 0.16); }
   function banana(x, z, k = 1, fruit = false) {
     const g = at(out, x, z, span(0, 6)); g.position.y = G; g.scale.setScalar(k); cyl(g, 0.07, 0.11, 1.1, '#a8b56a', 0, 0.55, 0);
@@ -108,28 +108,26 @@ export function buildSite() {
     if (fruit) for (let i = 0; i < 8; i++) { const b = add(g, new THREE.CapsuleGeometry(0.028, 0.09, 3, 8), M('#f0c93a'), 0.14 + Math.cos(i * 1.57) * 0.05, 0.92 - Math.floor(i / 4) * 0.1, Math.sin(i * 1.57) * 0.05); b.rotation.z = 0.5; }
     block(x, z, 0.24, 0.24);
   }
-  shade(9.75, -1.35, 1.08); add(out, new THREE.CylinderGeometry(0.62, 0.62, 0.1, 28), M(STONE), 9.75, G + 0.04, -1.35, { shadow: false }); cyl(out, 0.52, 0.52, 0.11, '#8a6a4c', 9.75, G + 0.045, -1.35); block(9.75, -1.35, 1.0, 1.0);
-  banana(6.5, -8.7, 1.15, true); banana(7.7, -9.3, 1, false); banana(8.7, -8.7, 1.1, true); banana(5.7, -9.6, 0.9); banana(-8.9, 2.1, 1); banana(-9.5, 3.1, 0.85); banana(-8.8, -3.4, 0.9);
+  banana(8.1, -7.8, 1.1, true); banana(-9.5, 2.1, 1); banana(-10.1, 3.1, 0.85); banana(-9.4, -3.4, 0.9); // the last three stand outside the west wall
   for (const [x, w] of [[11.4, 2.3], [14.1, 2.3]]) { // raised beds
-    box(out, w, 0.2, 1.1, WOOD2, x, G + 0.1, -8.2); box(out, w - 0.1, 0.02, 1, '#6b4a33', x, G + 0.205, -8.2); block(x, -8.2, w, 1.1);
-    for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) { const b = ball(out, 0.085, ['#6fb84a', '#4c9a4f', '#8bc85a'][(i + j) % 3], x - w / 2 + 0.22 + i * (w - 0.44) / 6, G + 0.27, -8.52 + j * 0.32); b.scale.y = 0.8; if (x > 12 && (i + j) % 3 === 0) ball(out, 0.035, '#e0442f', b.position.x + 0.05, G + 0.32, b.position.z + 0.05, { shadow: false }); }
+    box(out, w, 0.2, 1.1, WOOD2, x, G + 0.1, -7.6); box(out, w - 0.1, 0.02, 1, '#6b4a33', x, G + 0.205, -7.6); block(x, -7.6, w, 1.1);
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) { const b = ball(out, 0.085, ['#6fb84a', '#4c9a4f', '#8bc85a'][(i + j) % 3], x - w / 2 + 0.22 + i * (w - 0.44) / 6, G + 0.27, -7.92 + j * 0.32); b.scale.y = 0.8; if (x > 12 && (i + j) % 3 === 0) ball(out, 0.035, '#e0442f', b.position.x + 0.05, G + 0.32, b.position.z + 0.05, { shadow: false }); }
   }
   for (let x = -24; x < 52; x += span(1.1, 1.7)) { const k = span(0.55, 0.95); tree(x, -11.8 + span(-0.35, 0.35), k, rnd() > 0.5 ? ['#4b8a3c', '#62a04a'] : ['#568f3a', '#6fae4b']); }
-  for (let z = -9; z < 10.6; z += 0.62) if (Math.abs(z - 8.1) > 1) { const b = ball(out, 0.2, rnd() > 0.5 ? '#5c9c43' : '#4c8a3c', 5.35, G + 0.14, z); b.scale.y = 0.85; }
-  for (let i = 5; i < 9; i++) { const x = -6.9 + i * 0.5 + (i > 4 ? 6.4 : 0); const b = ball(out, 0.19, '#5c9c43', x, G + 0.14, 10.95); b.scale.y = 0.85; ball(out, 0.04, i % 2 ? '#f2b632' : '#e9574a', x + 0.06, G + 0.3, 11.02, { shadow: false }); ball(out, 0.04, '#ffffff', x - 0.08, G + 0.28, 11.06, { shadow: false }); }
-  tree(1.6, 10, 0.9); tree(14.4, 8.6, 1.15); tree(-20, 12.6, 1.1); tree(28, 13, 1.2);
+  for (let i = 5; i < 9; i++) { const x = -5 + i * 0.5; const b = ball(out, 0.19, '#5c9c43', x, G + 0.14, 8.95); b.scale.y = 0.85; ball(out, 0.04, i % 2 ? '#f2b632' : '#e9574a', x + 0.06, G + 0.3, 9.02, { shadow: false }); ball(out, 0.04, '#ffffff', x - 0.08, G + 0.28, 9.06, { shadow: false }); }
+  tree(-20, 10.6, 1.1); tree(28, 10.6, 1.2);
 
-  // ---------- under the tree ----------
+  // ---------- under the big tree ----------
   { // a round table with three stools, coffee and turon
-    const g = at(out, 9.4, 1.25); cyl(g, 0.42, 0.42, 0.05, WOOD, 0, G + 0.46, 0); cyl(g, 0.05, 0.07, 0.44, DARK, 0, G + 0.22, 0); cyl(g, 0.22, 0.24, 0.03, DARK, 0, G + 0.02, 0); cyl(g, 0.035, 0.03, 0.07, '#ffffff', 0.12, G + 0.52, 0.1); cyl(g, 0.1, 0.1, 0.015, '#ffffff', -0.1, G + 0.495, -0.06); for (let i = 0; i < 3; i++) soft(g, 0.1, 0.04, 0.045, '#c98a3c', -0.13 + i * 0.035, G + 0.52 + i * 0.012, -0.08 + i * 0.02);
-    for (const [x, z] of [[-0.74, 0], [0.74, 0], [0, -0.74]]) { cyl(g, 0.17, 0.17, 0.045, WOOD2, x, G + 0.25, z); cyl(g, 0.03, 0.03, 0.23, DARK, x, G + 0.12, z); cyl(g, 0.12, 0.13, 0.02, DARK, x, G + 0.01, z); } block(9.4, 0.95, 1.8, 1.45);
+    const g = at(out, 8.5, 4.5); cyl(g, 0.42, 0.42, 0.05, WOOD, 0, G + 0.46, 0); cyl(g, 0.05, 0.07, 0.44, DARK, 0, G + 0.22, 0); cyl(g, 0.22, 0.24, 0.03, DARK, 0, G + 0.02, 0); cyl(g, 0.035, 0.03, 0.07, '#ffffff', 0.12, G + 0.52, 0.1); cyl(g, 0.1, 0.1, 0.015, '#ffffff', -0.1, G + 0.495, -0.06); for (let i = 0; i < 3; i++) soft(g, 0.1, 0.04, 0.045, '#c98a3c', -0.13 + i * 0.035, G + 0.52 + i * 0.012, -0.08 + i * 0.02);
+    for (const [x, z] of [[-0.74, 0], [0.74, 0], [0, -0.74]]) { cyl(g, 0.17, 0.17, 0.045, WOOD2, x, G + 0.25, z); cyl(g, 0.03, 0.03, 0.23, DARK, x, G + 0.12, z); cyl(g, 0.12, 0.13, 0.02, DARK, x, G + 0.01, z); } block(8.5, 4.2, 1.8, 1.45);
   }
   function moto(x, z, rot, c) {
     const g = at(out, x, z, rot); g.position.y = G; for (const s of [-1, 1]) { add(g, new THREE.TorusGeometry(0.16, 0.038, 8, 22), M('#1d212b'), 0, 0.19, s * 0.4, { ry: Math.PI / 2 }); cyl(g, 0.05, 0.05, 0.06, STEEL, 0, 0.19, s * 0.4, { rz: Math.PI / 2 }); }
     soft(g, 0.15, 0.17, 0.32, STEEL, 0, 0.26, 0.02); soft(g, 0.17, 0.14, 0.3, c, 0, 0.44, 0.13); soft(g, 0.16, 0.07, 0.42, '#1d212b', 0, 0.45, -0.2); soft(g, 0.11, 0.06, 0.2, c, 0, 0.4, -0.42); cyl(g, 0.018, 0.018, 0.46, STEEL, 0, 0.4, 0.36, { rx: -0.35 }); cyl(g, 0.013, 0.013, 0.4, DARK, 0, 0.6, 0.27, { rz: Math.PI / 2 }); ball(g, 0.06, '#fff3c4', 0, 0.52, 0.38); cyl(g, 0.025, 0.03, 0.4, STEEL, 0.1, 0.17, -0.22, { rx: Math.PI / 2 }); block(x, z, 0.36, 1.1);
   }
-  moto(6.35, -1.3, 0, '#2b2f3a'); moto(7.2, -1.3, 0, '#c9402f'); moto(8.05, -1.3, 0, '#8e97a6'); for (const x of [5.95, 6.78, 7.62, 8.46]) flat(0.05, 1.5, '#ffffff', x, -1.25, G + 0.002);
-  for (let i = 0; i <= 16; i++) { const k = i / 16, x = 9.75 + 6.99 * k, z = -0.5 + 1.5 * k, y = 1.5 + 0.35 * k - Math.sin(k * Math.PI) * 0.5; ball(out, 0.03, '#fdf2cf', x, y, z, { shadow: false }); bulb(x, y, z, 0.045); if (i) { const q = (i - 1) / 16, X = 9.75 + 6.99 * q, Z = -0.5 + 1.5 * q, Y = 1.5 + 0.35 * q - Math.sin(q * Math.PI) * 0.5, w = cyl(out, 0.009, 0.009, Math.hypot(x - X, y - Y, z - Z), DARK, (x + X) / 2, (y + Y) / 2 + 0.02, (z + Z) / 2, { shadow: false }); w.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x - X, y - Y, z - Z).normalize()); } } // string lights
+  moto(6.4, 1.9, 0, '#2b2f3a'); moto(7.25, 1.9, 0, '#c9402f'); moto(8.1, 1.9, 0, '#8e97a6'); for (const x of [6, 6.83, 7.68, 8.53]) flat(0.05, 1.5, '#ffffff', x, 1.95, G + 0.002);
+  for (let i = 0; i <= 16; i++) { const k = i / 16, x = 6.9 + 3.2 * k, z = 3.4 - 0.3 * k, y = 1.5 + 0.35 * k - Math.sin(k * Math.PI) * 0.5; ball(out, 0.03, '#fdf2cf', x, y, z, { shadow: false }); bulb(x, y, z, 0.045); if (i) { const q = (i - 1) / 16, X = 6.9 + 3.2 * q, Z = 3.4 - 0.3 * q, Y = 1.5 + 0.35 * q - Math.sin(q * Math.PI) * 0.5, w = cyl(out, 0.009, 0.009, Math.hypot(x - X, y - Y, z - Z), DARK, (x + X) / 2, (y + Y) / 2 + 0.02, (z + Z) / 2, { shadow: false }); w.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x - X, y - Y, z - Z).normalize()); } } // string lights
 
   // ---------- the house next door, as in Sir Robert's 3D plan ----------
   out.userData.windows = buildSecondHouse(out, G, block);
@@ -166,16 +164,14 @@ export function buildSite() {
     }
     for (const [x0, z0, x1, z1] of areas) solid.push([x0 - bank, z0 - bank, x1 + bank, z1 + bank]);
   }
-  pond([[-6.72, 8.05], [-5.85, 8.05], [-5.85, 9.68], [-3.75, 9.68], [-3.75, 10.55], [-6.72, 10.55]], [[-6.72, 9.68, -3.75, 10.55], [-6.72, 8.05, -5.85, 10.55]], 0.14, 0.14, 8, false, 0.46); // the L at the front of the office: small and raised
-  pond([[27.2, -1.4], [36.4, -1.4], [36.4, 7.8], [27.2, 7.8]], [[27.2, -1.4, 36.4, 7.8]], 0.26, 0.44, 24, true); // the square one to the right of the second house
-  { const g = at(out, 33.4, 2.1); for (const x of [-0.75, 0.75]) cyl(g, 0.17, 0.17, 1.5, '#2f6fd6', x, G + 0.16, 0, { rx: Math.PI / 2 }); for (let i = 0; i < 10; i++) box(g, 0.2, 0.045, 1.62, i % 2 ? WOOD : '#a97848', -0.99 + i * 0.22, G + 0.35, 0); } // the blue frame, finished as a floating deck
+  pond([[-7.5, 6.9], [-6.8, 6.9], [-6.8, 8.1], [-5.2, 8.1], [-5.2, 8.8], [-7.5, 8.8]], [[-7.5, 8.1, -5.2, 8.8], [-7.5, 6.9, -6.8, 8.8]], 0.14, 0.14, 8, false, 0.46); // the L in the front corner of the lot, against both fences: small and raised
   const lamp = (x, z) => { cyl(out, 0.03, 0.045, 1.3, DARK, x, G + 0.65, z); ball(out, 0.1, '#fdf6e0', x, G + 1.36, z); bulb(x, G + 1.36, z, 0.11); block(x, z, 0.1, 0.1); };
-  lamp(24.6, 8.9); lamp(38.1, -2.7);
-  tree(24.6, -1.4, 1.05); for (const [x, z, k, f] of [[25.6, -9.5, 1.05, true], [36.6, -9.4, 1.1, true], [37.9, -6.4, 1, false], [38.1, 8.9, 0.95, true], [37.6, 10.3, 0.8, false]]) banana(x, z, k, f);
+  lamp(21.9, 7.5); lamp(37.6, 7);
+  const yard = buildYard(out, G, solid);
 
   // ---------- the plant box, one line from the gate to the corner, with sprinklers ----------
   const heads = [], leaf = new THREE.SphereGeometry(1, 9, 7);
-  for (const [x0, z0, x1, z1] of [[14.6, 11.04, 39.12, 11.04]]) {
+  for (const [x0, z0, x1, z1] of [[LOT.gate[1] + 3.6, LOT.s - 0.36, LOT.e - 0.07, LOT.s - 0.36]]) {
     const along = z0 === z1, len = along ? x1 - x0 : z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const bar = (h, w, c, y) => box(out, along ? len : w, h, along ? w : len, c, cx, G + y, cz);
     bar(0.3, 0.56, '#dcd7ca', 0.15); bar(0.04, 0.6, '#c9c3b4', 0.31); bar(0.02, 0.44, '#6b4a33', 0.335); bar(0.035, 0.035, '#2f6fd6', 0.36); // the last one is the water pipe
@@ -186,7 +182,7 @@ export function buildSite() {
     }
     for (let i = 0, n = Math.max(1, Math.round(len / 2.3)); i < n; i++) { const k = (i + 0.5) * len / n, x = along ? x0 + k : cx, z = along ? cz : z0 + k; cyl(out, 0.018, 0.018, 0.3, '#2f6fd6', x, G + 0.48, z); ball(out, 0.04, DARK, x, G + 0.64, z); heads.push({ x, z, along, phase: heads.length * 0.37 }); }
   }
-  for (const x of [20.7, 21.25, 21.8, 22.35]) { box(out, 0.38, 0.34, 0.38, '#f4f5f7', x, G + 0.17, 4.88); for (let i = 0; i < 5; i++) { const l = ball(out, 0.09, i % 2 ? '#4c9a4f' : '#6fb84a', x + Math.cos(i * 1.26) * 0.08, G + 0.42 + (i % 3) * 0.08, 4.88 + Math.sin(i * 1.26) * 0.08); l.scale.set(0.7, 1.5, 0.7); } } // the white planters by the porch
+  for (const x of [15.07, 15.62, 16.17, 16.72]) { box(out, 0.38, 0.34, 0.38, '#f4f5f7', x, G + 0.17, 3.88); for (let i = 0; i < 5; i++) { const l = ball(out, 0.09, i % 2 ? '#4c9a4f' : '#6fb84a', x + Math.cos(i * 1.26) * 0.08, G + 0.42 + (i % 3) * 0.08, 3.88 + Math.sin(i * 1.26) * 0.08); l.scale.set(0.7, 1.5, 0.7); } } // the white planters by the porch
   const DROPS = 16, spray = new THREE.InstancedMesh(new THREE.SphereGeometry(0.024, 5, 4), new THREE.MeshBasicMaterial({ color: '#cdeeff', transparent: true, opacity: 0.85, depthWrite: false }), heads.length * DROPS), drop = new THREE.Matrix4();
   spray.frustumCulled = false; moving.add(spray);
   function animate(t) { // fish swimming and the sprinklers spraying
@@ -216,20 +212,21 @@ export function buildSite() {
     merge(top); top.visible = false;
   }
 
-  const spots = [
-    { kind: 'table', x: 8.66, z: 1.25, rot: Math.PI / 2, from: [8.1, 1.25], y: G, sitting: true, doing: 'coffee' },
-    { kind: 'table', x: 10.14, z: 1.25, rot: -Math.PI / 2, from: [10.72, 1.25], y: G, sitting: true, doing: 'coffee' },
-    { kind: 'table', x: 9.4, z: 0.51, rot: 0, from: [9.2, -0.2], y: G, sitting: true, doing: 'coffee' },
-    { kind: 'solar', x: -5.4, z: -8.75, rot: -2.1, doing: 'look' },
-    { kind: 'fields', x: -7.1, z: -0.1, rot: -Math.PI / 2, doing: 'look' }, { kind: 'fields', x: -7.1, z: 2.1, rot: -Math.PI / 2, doing: 'look' },
+  const spots = [...yard.spots,
+    { kind: 'table', x: 7.76, z: 4.5, rot: Math.PI / 2, from: [7.3, 4.5], y: G, sitting: true, doing: 'coffee' },
+    { kind: 'table', x: 9.24, z: 4.5, rot: -Math.PI / 2, from: [9.8, 4.5], y: G, sitting: true, doing: 'coffee' },
+    { kind: 'table', x: 8.5, z: 3.76, rot: 0, from: [8.3, 3.05], y: G, sitting: true, doing: 'coffee' },
+    { kind: 'solar', x: 5.45, z: -7, rot: Math.PI / 2, doing: 'look' },
+    { kind: 'fields', x: -3.6, z: -7.8, rot: Math.PI, doing: 'look' }, { kind: 'fields', x: 3.6, z: -7.8, rot: Math.PI, doing: 'look' },
     { kind: 'bench', x: -6.45, z: -2.83, rot: -Math.PI / 2, doing: 'tinker' },
-    { kind: 'garden', x: 6.6, z: -7.85, rot: Math.PI, doing: 'water' }, { kind: 'garden', x: 8.4, z: -7.8, rot: Math.PI - 0.2, doing: 'water' }, { kind: 'garden', x: 11.4, z: -7.3, rot: Math.PI, doing: 'water' },
-    { kind: 'moto', x: 8.6, z: -1.1, rot: -Math.PI / 2, doing: 'wipe' }, { kind: 'moto', x: 7.2, z: -0.45, rot: Math.PI, doing: 'wipe' },
+    { kind: 'fields', x: -7.1, z: -0.1, rot: -Math.PI / 2, doing: 'look' }, { kind: 'fields', x: -7.1, z: 2.1, rot: -Math.PI / 2, doing: 'look' },
+    { kind: 'garden', x: 9.6, z: -7.6, rot: Math.PI / 2, doing: 'water' }, { kind: 'garden', x: 15.9, z: -7.6, rot: -Math.PI / 2, doing: 'water' }, { kind: 'garden', x: 9.1, z: -7, rot: -2.25, doing: 'water' },
+    { kind: 'moto', x: 8.75, z: 1.9, rot: -Math.PI / 2, doing: 'wipe' }, { kind: 'moto', x: 7.25, z: 2.75, rot: Math.PI, doing: 'wipe' },
     { kind: 'steps', x: DOOR - 0.62, z: 6.14, rot: 0, from: [DOOR - 0.62, 7.2], y: -0.27, sitting: true, doing: 'phone' },
-    { kind: 'rest', x: -3.2, z: -9.83, rot: 0, from: [-3.2, -9.2], y: G, sitting: true, doing: 'stand' }, { kind: 'rest', x: -2.6, z: -9.83, rot: 0, from: [-2.6, -9.2], y: G, sitting: true, doing: 'phone' },
-    { kind: 'pond', x: 26.2, z: 3.2, rot: Math.PI / 2, doing: 'feed' }, { kind: 'pond', x: 30, z: 8.75, rot: Math.PI, doing: 'feed' }, { kind: 'pond', x: 32.8, z: -2.3, rot: 0, doing: 'look' }, { kind: 'pond', x: -4.6, z: 9.05, rot: 0, doing: 'feed' }, { kind: 'pond', x: -5.3, z: 8.4, rot: -Math.PI / 2, doing: 'look' },
-    { kind: 'planter', x: 17.6, z: 10.35, rot: 0, doing: 'look' }, { kind: 'planter', x: 28, z: 10.35, rot: 0, doing: 'look' },
-    { kind: 'road', x: 7.6, z: 12.5, rot: 0, doing: 'look' },
+    { kind: 'rest', x: 0.9, z: -8, rot: 0, from: [0.9, -7.4], y: G, sitting: true, doing: 'stand' }, { kind: 'rest', x: 1.5, z: -8, rot: 0, from: [1.5, -7.4], y: G, sitting: true, doing: 'phone' },
+    { kind: 'pond', x: -6, z: 7.4, rot: 0, doing: 'feed' }, { kind: 'pond', x: -4.7, z: 8.45, rot: -Math.PI / 2, doing: 'look' },
+    { kind: 'planter', x: 17, z: 8.4, rot: 0, doing: 'look' }, { kind: 'planter', x: 28, z: 8.4, rot: 0, doing: 'look' }, { kind: 'planter', x: 38.5, z: 8.4, rot: 0, doing: 'look' },
+    { kind: 'road', x: 5.8, z: 10.7, rot: 0, doing: 'look' },
   ];
-  return { group: out, top, solid, spots, animate, night(on) { glow.visible = on; out.userData.windows.emissiveIntensity = on ? 0.9 : 0; } };
+  return { group: out, top, solid, spots, landmarks: { ...yard.landmarks, pondL: [-7.5, 6.9, -5.2, 8.8] }, animate, night(on) { glow.visible = on; out.userData.windows.emissiveIntensity = on ? 0.9 : 0; } };
 }

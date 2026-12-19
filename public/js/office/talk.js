@@ -42,6 +42,7 @@ export const GUARD = [
   ['Boss, ganda ng panahon no?', 'Oo, masarap maglakad.', 'Kaya nga ako nandito.'],
 ];
 export const SOLO = {
+  pool: ['Ang linaw ng pool.', 'Ang ganda ng mga halaman sa gilid.', 'Ang taas ng pader, ha.', 'Sarap siguro lumangoy dito.'],
   pond: ['Kain na, mga isda.', 'Ayun, may tumalon!', 'Ang linaw ng tubig.', 'Huwag kayong mag-agawan.', 'Ang sarap tumitig sa tubig.'],
   planter: ['Inom din kayo.', 'May bagong dahon na.', 'Ang gaganda niyo.'],
   solar: ['Ang taas ng araw ngayon.', 'Hello, araw. Salamat ha.', 'Kuryente galing sa langit... astig pa rin.', 'Malinis pa naman yung panel.'],

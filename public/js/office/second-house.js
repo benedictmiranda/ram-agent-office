@@ -1,7 +1,8 @@
 // The second house, as drawn in Sir Robert's 3D plan (land plano.stl). It is the house with the one big sloping roof:
 // a roof deck on the west half with a railing and a stair up the side, the covered porch with steps, and glass doors at the front.
-// In his plan x is ours. Our z (south) is 11.2 minus his y, and heights are measured from the ground.
+// Its place in the lot comes from lot.js; heights are measured from the ground.
 import * as THREE from '/vendor/three.module.min.js';
+import { X, Z } from './lot.js';
 import { DARK, M, WHITE, WOOD, WOOD2, add, box } from './kit.js';
 
 const STONE = '#e6e2d8', CONCRETE = '#c9ced8', ROOF = '#d9dde6', EDGE = '#8b93a3', FLOOR = '#9aa1ae';
@@ -12,7 +13,7 @@ const STONE = '#e6e2d8', CONCRETE = '#c9ced8', ROOF = '#d9dde6', EDGE = '#8b93a3
  * @returns the window material, so the lot can make the windows glow at night
  */
 export function buildSecondHouse(out, G, block) {
-  const lx = (x) => x - 0.05, lz = (y) => 11.2 - y, ly = (z) => G + z; // from the plan to the lot
+  const lx = X, lz = Z, ly = (z) => G + z; // from the plan to the lot
   const house = new THREE.Group(); house.name = 'second-house'; out.add(house);
   const group = (name) => { const g = new THREE.Group(); g.name = name; house.add(g); return g; };
   /** A box from the plan: a range of x, a range of y along the ground, a range of height. */
@@ -66,6 +67,7 @@ export function buildSecondHouse(out, G, block) {
   part(house, [21.35, 22.65], [7.36, 7.4], [1.0, 2.55], DARK); part(house, [21.4, 22.6], [7.34, 7.37], [1.05, 2.5], win);
   for (const y of [8.3, 11.2]) part(house, [23.0, 23.04], [y, y + 0.7], [1.2, 2.6], win);
 
-  block(19.85, 0.75, 8.3, 13.3); // the whole house, its porch and its roof
+  block(lx(19.9), lz(11.7), 8.3, 10.75); // the body of the house with its big roof, which hangs over the front of the east wing
+  block(lx(18.25), lz(5.65), 5.0, 3.5); // the porch and its roof
   return win;
 }
