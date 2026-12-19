@@ -1,7 +1,6 @@
 // The office building, from the measured floor plan, and its furniture.
 import * as THREE from '/vendor/three.module.min.js';
 import { DARK, M, STEEL, WHITE, WOOD, WOOD2, add, at, ball, box, cyl, glass, logoTex, merge, soft, tex } from './kit.js';
-import { person } from './people.js';
 
 function chair(g, x, z, c = '#39425a', rot = 0) {
   const k = at(g, x, z, rot);
@@ -23,7 +22,6 @@ function desk(g, w = 0.9, { top = WOOD, screen = '#79a7ff', screens = 1 } = {}) 
 function station(root, x, z, rot, { w, who, chairC, ...o } = {}) {
   const g = at(root, x, z, rot);
   desk(g, w, o); chair(g, 0, -0.38, chairC);
-  if (who) person(g, { pose: 'sit', x: 0, z: -0.34, ...who });
   return g;
 }
 function reception(root, x, z, rot, r, who) {
@@ -36,7 +34,7 @@ function reception(root, x, z, rot, r, who) {
   };
   arc(r - 0.1, r, 0.5, WOOD2, 0.52); arc(r - 0.3, r + 0.03, 0.045, '#e9cfa9', 0.55); arc(r + 0.001, r + 0.012, 0.05, '#2d4688', 0.3);
   const s = at(g, 0.02, r - 0.17); soft(s, 0.3, 0.17, 0.02, DARK, 0, 0.65, 0);
-  chair(g, 0, -0.02); person(g, { pose: 'sit', x: 0, z: 0.02, ...who });
+  chair(g, 0, -0.02);
 }
 function plant(g, x, z, s = 1) {
   const k = at(g, x, z); k.scale.setScalar(s);
@@ -85,7 +83,7 @@ function bed(g, x, z, rot, blanket, who) {
   soft(k, 0.4, 0.09, 0.24, '#ffffff', 0, 0.33, -0.42); soft(k, 0.62, 0.36, 0.06, WOOD2, 0, 0.26, -0.6);
   const full = soft(k, 0.62, 0.22, 0.68, blanket, 0, 0.36, 0.24), flat = soft(k, 0.62, 0.22, 0.68, blanket, 0, 0.36, 0.24); flat.scale.y = 0.5;
   full.userData.alive = flat.userData.alive = true;
-  Object.assign(person(k, { pose: 'sleep', x: 0, z: 0, ...who }), { full, flat });
+  full.visible = false; return { full, flat };
 }
 function bench(g, x, z, rot, w = 1.1) {
   const k = at(g, x, z, rot);
@@ -150,6 +148,7 @@ function outWall(g, axis, fixed, runs, s) {
     put(a, b, 0.42, 0.21, WHITE); put(a, b, 0.14, OUT_H - 0.07, WHITE);
     put(a, b, OUT_H - 0.56, 0.42 + (OUT_H - 0.56) / 2, glass('#9cc8f0', 0.34), 0.03);
     put((a + b) / 2 - 0.012 / s, (a + b) / 2 + 0.012 / s, OUT_H - 0.56, 0.42 + (OUT_H - 0.56) / 2, WHITE, 0.05);
+    if (b - a < 0.5) for (const y of [1, 2, 3]) put(a, b, 0.03, 0.42 + (OUT_H - 0.56) * y / 4, WHITE, 0.05);
   }
 }
 function partition(g, x0, z0, x1, z1, c, s) {
@@ -165,9 +164,14 @@ function doorLeaf(g, x, z, len, rot, c) { const k = at(g, x, z, rot); box(k, len
 const floorTex = tex(256, 256, (c, w, h) => { c.fillStyle = '#f1f2f4'; c.fillRect(0, 0, w, h); c.strokeStyle = '#dfe2e8'; c.lineWidth = 3; c.strokeRect(0, 0, w, h); });
 floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
 
+export function blueCorners(g, w, d, y0, y1) { // the blue columns on the four corners
+  const h = y1 - y0, y = (y0 + y1) / 2, n = 0.62;
+  for (const x of [0, 1]) for (const z of [0, 1]) { box(g, n, h, 0.03, '#24478f', x ? w - n / 2 + 0.015 : n / 2 - 0.015, y, z ? d + 0.015 : -0.015); box(g, 0.03, h, n, '#24478f', x ? w + 0.015 : -0.015, y, z ? d - n / 2 + 0.015 : n / 2 - 0.015); }
+}
 function house(s) {
   const g = new THREE.Group();
-  box(g, W0 * s + 0.1, 0.12, D0 * s + 0.1, '#c3c9d4', W0 * s / 2, -0.061, D0 * s / 2);
+  box(g, W0 * s + 0.06, 0.4, D0 * s + 0.06, '#24478f', W0 * s / 2, -0.201, D0 * s / 2);
+  blueCorners(g, W0 * s, D0 * s, 0, OUT_H + 0.021);
   const ft = floorTex.clone(); ft.repeat.set(W0 * s / 0.6, D0 * s / 0.6);
   add(g, new THREE.PlaneGeometry(W0 * s, D0 * s), new THREE.MeshStandardMaterial({ map: ft, roughness: 0.6 }), W0 * s / 2, 0.001, D0 * s / 2, { rx: -Math.PI / 2, shadow: false });
   for (const [x0, z0, x1, z1, c] of Object.values(ROOMS)) add(g, new THREE.PlaneGeometry((x1 - x0) * s, (z1 - z0) * s), M(c), (x0 + x1) / 2 * s, 0.004, (z0 + z1) / 2 * s, { rx: -Math.PI / 2, shadow: false });
@@ -179,12 +183,12 @@ function house(s) {
   // open doors, hinged as on the plan
   doorLeaf(g, 3.14 * s, 4.5 * s, 0.7 * s, -Math.PI / 2, '#8d4a2c'); doorLeaf(g, 4.03 * s, 2.55 * s, 0.8 * s, 0, '#8d4a2c');
   doorLeaf(g, 3.21 * s, 2.25 * s, 0.65 * s, Math.PI / 2, '#8d4a2c'); doorLeaf(g, 1.85 * s, 0.41 * s, 0.7 * s, Math.PI, '#8d4a2c');
-  doorLeaf(g, 2.93 * s, 0.15 * s, 0.8 * s, -Math.PI / 2, '#4b2a20'); doorLeaf(g, 1.1 * s, 6.93 * s, 0.9 * s, 0, '#6a2a18');
+  doorLeaf(g, 2.93 * s, 0.15 * s, 0.8 * s, -Math.PI / 2, '#4b2a20'); doorLeaf(g, 2.0 * s, 6.86 * s, 0.9 * s, Math.PI / 2, '#7a3a1e');
   return g;
 }
 
 /** The measured floor plan, 1.6 times bigger, with everyone's desk and bed. */
-export function buildHouse(WHO) {
+export function buildHouse(WHO = {}) {
   const s = 1.6, g = house(s), seats = [], p = (x, z) => [x * s, z * s];
   const seat = (id, x, z, y = 0.95) => seats.push({ id, pos: new THREE.Vector3(x, y, z) });
   toilet(g, ...p(0.45, 0.35), 0); sink(g, ...p(1.15, 0.28), 0); plant(g, ...p(0.3, 1.2), 0.8);
@@ -195,14 +199,28 @@ export function buildHouse(WHO) {
   station(g, ...p(2.2, 5.1), 0, { w: 1.05, screen: '#55607a' }); seat('shop', 2.2 * s, 5.1 * s);
   plant(g, ...p(0.32, 6.55), 1.3); plant(g, ...p(2.72, 6.6), 1.2); plant(g, ...p(2.78, 4.65), 1.1);
   tv(g, 0.15 * s + 0.03, 4.1 * s, Math.PI / 2, 1.25, ['#e9574a', '#f2b632']);
-  bench(g, ...p(4.45, 1.45), 0, 1.5); person(g, { pose: 'stand', x: 4.45 * s, z: 1.45 * s - 0.42, ...WHO.prototypes }); seat('prototypes', 4.45 * s, 1.45 * s - 0.2);
+  bench(g, ...p(4.45, 1.45), 0, 1.5); seat('prototypes', 4.45 * s, 1.45 * s - 0.2);
   shelf(g, 3.9 * s, 0.15 * s + 0.14, 0, 1.2); board(g, 5.05 * s, 0.15 * s + 0.05, 0, 1.2); station(g, ...p(5.45, 1.35), -Math.PI / 2, { w: 0.95, screen: '#55607a' }); seat('tester', 5.45 * s, 1.35 * s);
-  bed(g, 4.45 * s, 4.0 * s, 0, '#7a6bd1', WHO.manager); bed(g, 5.0 * s, 4.0 * s, 0, '#e58fb1', WHO.marketing); bed(g, 5.55 * s, 4.0 * s, 0, '#f0c14b', WHO.prototypes);
+  const beds = { manager: bed(g, 4.45 * s, 4.0 * s, 0, '#7a6bd1'), marketing: bed(g, 5.0 * s, 4.0 * s, 0, '#e58fb1'), prototypes: bed(g, 5.55 * s, 4.0 * s, 0, '#f0c14b') };
   rug(g, 5.0 * s, 3.1 * s, 1.9, 0.8, '#c8c0ee'); plant(g, ...p(5.7, 2.6), 0.9);
   cabinets(g, 4.95 * s, 4.5 * s + 0.03, 0, 4); crates(g, 4.1 * s, 6.6 * s, Math.PI, 6, 3);
   station(g, ...p(4.9, 5.65), 0, { w: 1.1, screen: '#55607a' }); plant(g, ...p(5.65, 6.6), 1.1); seat('stock', 4.9 * s, 5.65 * s);
   g.position.set(-W0 * s / 2, 0, -D0 * s / 2);
   for (const q of seats) q.pos.add(g.position);
   merge(g);
-  return { group: g, seats, width: W0 * s, depth: D0 * s, door: 2.32 * s };
+  // what nobody can walk through, as [x0, z0, x1, z1] on the plan
+  const solid = [], wall = (axis, at, runs) => { for (const [a, b] of runs) solid.push(axis === 'x' ? [a * s, at - T / 2, b * s, at + T / 2] : [at - T / 2, a * s, at + T / 2, b * s]); };
+  wall('x', T / 2, NORTH); wall('x', D0 * s - T / 2, SOUTH); wall('z', W0 * s - T / 2, EAST); wall('z', T / 2, WEST);
+  for (const [a, b, c, d] of INNER) solid.push([Math.min(a, c) * s - 0.03, Math.min(b, d) * s - 0.03, Math.max(a, c) * s + 0.03, Math.max(b, d) * s + 0.03]);
+  const block = (x, z, w, d) => solid.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
+  block(3.14 * s, 4.85 * s, 0.04, 0.7 * s); block(4.43 * s, 2.55 * s, 0.8 * s, 0.04); block(3.21 * s, 1.925 * s, 0.04, 0.65 * s); block(1.5 * s, 0.41 * s, 0.7 * s, 0.04); block(2.93 * s, 0.55 * s, 0.04, 0.8 * s); block(2.0 * s, 6.41 * s, 0.04, 0.9 * s);
+  block(0.8 * s, 2.25 * s, 0.44, 1.05); block(0.8 * s - 0.42, 2.25 * s, 0.34, 0.34); block(0.9 * s, 1.435 * s + 0.16, 1.2, 0.24);
+  block(1.62 * s, 3.55 * s + 0.42, 1.76, 0.9); block(1.62 * s, 3.55 * s - 0.05, 0.34, 0.36);
+  block(0.62 * s, 5.35 * s, 0.44, 1.1); block(0.62 * s - 0.42, 5.35 * s, 0.34, 0.34); block(2.2 * s, 5.1 * s, 1.05, 0.44); block(2.2 * s, 5.1 * s - 0.42, 0.34, 0.34);
+  for (const [x, z] of [[0.3, 1.2], [0.32, 6.55], [2.72, 6.6], [2.78, 4.65], [5.7, 2.6], [5.65, 6.6]]) block(x * s, z * s, 0.26, 0.26);
+  block(4.45 * s, 1.45 * s, 1.5, 0.42); block(3.9 * s, 0.15 * s + 0.14, 1.2, 0.24); block(5.45 * s, 1.35 * s, 0.44, 0.95); block(5.45 * s + 0.42, 1.35 * s, 0.34, 0.34);
+  for (const x of [4.45, 5, 5.55]) block(x * s, 4 * s, 0.62, 1.24);
+  block(4.95 * s, 4.5 * s + 0.06, 1.92, 0.14); block(4.1 * s, 6.6 * s, 2, 0.4); block(4.9 * s, 5.65 * s, 1.1, 0.44); block(4.9 * s, 5.65 * s - 0.42, 0.34, 0.34);
+  for (const r of solid) { r[0] += g.position.x; r[2] += g.position.x; r[1] += g.position.z; r[3] += g.position.z; }
+  return { group: g, seats, beds, solid, width: W0 * s, depth: D0 * s, plan: (x, z) => [x * s + g.position.x, z * s + g.position.z] };
 }
