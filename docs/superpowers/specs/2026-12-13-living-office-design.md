@@ -1,0 +1,103 @@
+# A living office on the real lot: design
+
+Date: 13 December 2026. Status: draft, waiting for the owner. The real office hasn't changed yet.
+
+Each point is marked by where it came from, as in the first design:
+- **[Owner]** the owner said it or chose it.
+- **[Shown]** it's in the preview the owner has seen.
+- **[My call]** decided by Claude. The owner can overrule it.
+
+This changes two things in `2026-12-12-agent-office-design.md`: "The office" in section 3, and "agents talking to each other" under "Not in this version". Everything else there still holds, including the name tag states and the safety rules.
+
+The reference for how it looks and moves is `docs/mockups/living-office/office-preview.html` (double-click it). Its code is beside it. Like the other mockups it's throwaway: reuse what's good, but write the real version properly.
+
+## 1. What and why
+
+The people in the 3D office should act like people: walk anywhere, do things, talk to each other and to themselves. The surroundings should be the owner's real lot, with the parts that aren't finished yet shown finished. **[Owner]**
+
+## 2. Goals, non-goals and what would make it a failure
+
+**Goals**
+1. The Office page looks and moves like the preview. **[Owner]**
+2. Name tags still show only real state. **[My call, kept from the first design]**
+3. The other pages, the jobs and the records work as before. **[My call]**
+
+**Not in this version** **[My call]**
+- New agents, sound, or talk written by Claude.
+- Changing the place from inside the page.
+- The hoop frame with ducks from the photos.
+
+**It has failed if**
+- An agent looks busy when no real work is running.
+- A speech bubble says work was done, or gives a customer, price or number.
+- Name tags get covered or hard to read.
+- The office makes the laptop noticeably slow.
+- The page stops working on a laptop that can't draw 3D.
+
+## 3. The place
+
+- The house stays as built from the measured floorplan, stretched 1.6 times. **[Owner, earlier]**
+- The made-up surroundings go: basketball court and players, sari-sari store, the old street. In their place is the real lot: railing fence and sliding gate, covered walk with its work table, solar panel, back patio, bananas and garden beds, the round table under the tree, motorcycles, the second house with its porch, planters and tall windows, rice fields around, and the farm road. **[Shown]**
+- A small raised L-shaped fish pond in front of the office, and a square pond to the right of the second house. **[Owner]** The square one has a floating wooden deck. **[Shown]**
+- A plant box with sprinklers, one straight line along the front fence from the gate to the first corner **[Owner]**, on the second house's side **[Shown]**.
+- No small house in the middle, no kitchen, no blue frame house. **[Owner]**
+- A dog named Kal wanders around. **[Owner]** Light brown, floppy ears, red collar. **[My call: a guess at the real dog]**
+- The four empty desks stay, with their tags. **[My call, kept from the first design]**
+
+## 4. What the agents do
+
+| Real state | What the character does |
+|---|---|
+| Working | Walks to the desk, then types or builds. Only this state shows typing or building. |
+| Stuck, Needs you, Report ready, Next in line | At the desk, looking around, not typing and not talking. **[Open, see section 9]** |
+| Off duty or saving the plan, 6 AM to 10 PM | Lives: walks, sits at the table, feeds the fish, waters the garden, wipes a motorcycle, reads, stretches, chats. **[Shown]** |
+| Off duty or saving the plan, 10 PM to 6 AM | Walks to bed and sleeps. **[Shown]** |
+
+- Nobody walks through walls, furniture, water or the fence. Doors and the gate are the ways through. **[Shown]**
+- When work arrives, the agent drops what it's doing, says a short line and walks to the desk. The tag says "Working on …" at once, because the job really has started. **[My call]**
+- If the work ends before the agent sits down, it carries on with its own day. **[My call]**
+- When the page opens, or comes back after being hidden, everyone is already where their state puts them. No replaying walks. **[My call]**
+
+## 5. Talking
+
+- The lines are written into the page, so talking costs nothing from the Claude plan. **[Shown]**
+- They're Taglish, as in the preview. Tags, buttons and menus stay plain English. **[My call]** `CLAUDE.md` says text on screen is plain English, so it gets this one exception.
+- Small talk only. Nothing about work done, customers, prices or numbers. The one preview line with a page number is reworded. **[My call]**
+- Bubbles show only for people in view, and never cover a name tag. **[Shown]**
+
+## 6. Looking around
+
+- It opens on the whole place. Drag to turn, scroll to zoom. **[Shown]**
+- Clicking an agent or its tag opens its panel, and the view follows the agent as it walks. "See the whole office" goes back. **[My call]**
+- One new button: "Put the roof on" / "Take the roof off". **[Shown]**
+- The preview's Day, Evening, Night and pretend-job buttons don't come across. The light follows the laptop's clock: day 6 AM to 6 PM, evening 6 to 10 PM, night 10 PM to 6 AM. **[My call]**
+- Kal has a tag saying "Dog". Clicking it follows Kal, and opens no panel. The guard walks by the gate and has no tag. **[My call]**
+- If Windows is set to reduce motion: people stand or sit where their state puts them, with no walking and no bubbles. **[My call]**
+
+## 7. Rules that don't change
+
+- Animation uses no Claude tokens, draws about 30 pictures a second at most, and stops when the tab is hidden or another page is open.
+- A laptop that can't draw 3D gets the plain list of agents.
+- No packages and no build step.
+- The preview's files are never used by the running office, and nothing is put online.
+
+## 8. How we'll know it works
+
+Tests are written first. Before handing over:
+1. Every place people go can be reached on foot, and no walk crosses anything solid.
+2. A job that arrives while an agent is anywhere (walking, seated, in bed) gets it to its desk.
+3. No agent types or builds unless its state is Working, and none at a desk is talking.
+4. No speech line has a number or a money sign.
+5. The tags match the records, and the empty desks keep theirs.
+6. It stops drawing on other pages, and the plain list still works without 3D.
+7. It looks right at 1440×900, 1366×768 and a narrow window.
+
+The old test that expects an off-duty agent on the basketball court is rewritten.
+
+**Left to the builder:** how the files are split, the names inside the code, exact positions (take them from the preview) and animation details.
+
+It's built on a new branch from `build`, and isn't merged without the owner's yes.
+
+## 9. Still open
+
+**When an agent is waiting on the owner, does it stay at its desk?** A draft or a question can wait for days, and after the first night all three agents may have something waiting. Staying put (as the first design has it) makes them easy to find, but the office could look still most of the time. Claude recommends letting an agent with "Needs you" or "Report ready" walk around, since its tag already says so, while Stuck and Next in line stay at the desk. Until the owner answers, the table above says stay.
