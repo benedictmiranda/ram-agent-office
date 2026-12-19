@@ -175,6 +175,8 @@ export function createOffice(stage, on) {
     update, whole: () => { open = null; follow = null; aim(); },
     open(id) { open = id; follow = id ? agents[id] : null; for (const e of stage.querySelectorAll('.tag')) e.classList.toggle('on', e.dataset.who === id); aim(); },
     setActive(is) { active = is; run(); },
+    /** Lets the office day run on without drawing it. The tests use this, so a slow laptop does not make them wait. */
+    fastForward(seconds) { for (let s = 0; s < seconds; s += 0.05) { life.step(0.05); kal.step(0.05, mode); } picture(); },
     /** Where someone is and what they are doing. The tests look at this. */
     where(id) { const a = agents[id]; return a && { x: a.x, z: a.z, at: a.at === a.desk ? 'desk' : a.at === a.sleep ? 'bed' : null, asleep: !!a.asleep, doing: a.doing }; },
   };

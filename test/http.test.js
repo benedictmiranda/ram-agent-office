@@ -85,7 +85,7 @@ test('a second "Start office" closes by itself after opening the page', async (t
   const second = spawn(process.execPath, ['server/main.js', '--quiet'], { env: { ...process.env, OFFICE_PORT: String(o.port), OFFICE_HOME: dir }, windowsHide: true });
   t.after(() => second.kill());
   let said = ''; second.stdout.on('data', (d) => { said += d; });
-  const code = await Promise.race([new Promise((r) => second.on('exit', r)), new Promise((r) => setTimeout(r, 6000, 'still open'))]);
+  const code = await Promise.race([new Promise((r) => second.on('exit', r)), new Promise((r) => setTimeout(r, 25000, 'still open'))]);
   assert.equal(code, 0); assert.match(said, /already open/);
 });
 

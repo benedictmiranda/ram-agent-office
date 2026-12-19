@@ -2,6 +2,7 @@
 import * as THREE from '/vendor/three.module.min.js';
 import { DARK, M, STEEL, WHITE, WOOD, WOOD2, add, at, ball, box, cyl, glass, logoTex, merge, soft, tex } from './kit.js';
 import { blueCorners } from './house.js';
+import { buildSecondHouse } from './second-house.js';
 
 const NAVY = '#24478f', STONE = '#e6e2d8', G = -0.36; // G: the ground is three steps below the floor
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, span = (a, b) => a + rnd() * (b - a);
@@ -130,17 +131,8 @@ export function buildSite() {
   moto(6.35, -1.3, 0, '#2b2f3a'); moto(7.2, -1.3, 0, '#c9402f'); moto(8.05, -1.3, 0, '#8e97a6'); for (const x of [5.95, 6.78, 7.62, 8.46]) flat(0.05, 1.5, '#ffffff', x, -1.25, G + 0.002);
   for (let i = 0; i <= 16; i++) { const k = i / 16, x = 9.75 + 6.99 * k, z = -0.5 + 1.5 * k, y = 1.5 + 0.35 * k - Math.sin(k * Math.PI) * 0.5; ball(out, 0.03, '#fdf2cf', x, y, z, { shadow: false }); bulb(x, y, z, 0.045); if (i) { const q = (i - 1) / 16, X = 9.75 + 6.99 * q, Z = -0.5 + 1.5 * q, Y = 1.5 + 0.35 * q - Math.sin(q * Math.PI) * 0.5, w = cyl(out, 0.009, 0.009, Math.hypot(x - X, y - Y, z - Z), DARK, (x + X) / 2, (y + Y) / 2 + 0.02, (z + Z) / 2, { shadow: false }); w.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x - X, y - Y, z - Z).normalize()); } } // string lights
 
-  // ---------- the house next door ----------
-  {
-    const g = at(out, 19.7, -0.8), y = G; box(g, 6.6, 2.3, 10.6, WHITE, 0.4, y + 1.15, 0); box(g, 6.66, 0.22, 10.66, '#8b93a3', 0.4, y + 0.11, 0); block(19.7, -0.8, 7.6, 12.2);
-    for (const s of [-1, 1]) box(g, 3.9, 0.09, 11.6, '#e3e7ee', 0.4 + s * 1.78, y + 2.72, 0, { rz: -s * 0.26 });
-    for (const z of [-1, 1]) { const t = new THREE.Shape(); t.moveTo(-3.3, 0); t.lineTo(3.3, 0); t.lineTo(0, 0.9); add(g, new THREE.ShapeGeometry(t), M(WHITE, { side: THREE.DoubleSide }), 0.4, y + 2.28, z * 5.29); }
-    box(g, 3.9, 0.1, 2.2, '#e3e7ee', -1.4, y + 1.72, 6.2); for (const x of [-3.2, 0.4]) cyl(g, 0.05, 0.05, 1.7, DARK, x, y + 0.85, 7.1); box(g, 3.9, 0.16, 2.2, STONE, -1.4, y + 0.08, 6.2); box(g, 1.5, 0.1, 0.5, STONE, -1.4, y + 0.05, 7.5);
-    for (let i = 0; i <= 20; i++) box(g, 0.025, 0.42, 0.025, DARK, -3.3 + i * 0.19, y + 1.98, 7.25, { shadow: false }); box(g, 3.9, 0.035, 0.035, DARK, -1.4, y + 2.2, 7.25); for (let i = 0; i <= 10; i++) box(g, 0.025, 0.42, 0.025, DARK, -3.32, y + 1.98, 5.25 + i * 0.2, { shadow: false }); box(g, 0.035, 0.035, 2, DARK, -3.32, y + 2.2, 6.25);
-    const win = M('#3a4358', { roughness: 0.2, emissive: '#ffcf87', emissiveIntensity: 0 }); out.userData.windows = win;
-    box(g, 0.7, 1.25, 0.04, WOOD2, -1.6, y + 0.78, 5.32); box(g, 0.9, 0.8, 0.04, win, -0.3, y + 1, 5.32); box(g, 1.5, 0.9, 0.04, win, 2.3, y + 1.1, 5.32); for (const z of [-3, 0.2, 3]) box(g, 0.04, 0.8, 1.1, win, -2.92, y + 1.15, z); box(g, 0.08, 1.56, 2.1, '#3a3632', -3.3, y + 0.94, 6.2); for (let i = 0; i < 11; i++) box(g, 0.11, 1.56, 0.05, '#4a453f', -3.3, y + 0.94, 5.2 + i * 0.2); block(18.3, 5.4, 3.9, 2.2);
-    for (const z of [-3.2, 3]) { box(g, 0.05, 1.4, 0.56, '#2c2f38', 3.71, y + 1.2, z); box(g, 0.05, 1.28, 0.44, win, 3.725, y + 1.2, z); box(g, 0.055, 0.035, 0.44, '#2c2f38', 3.73, y + 1.4, z); } box(g, 0.05, 1.9, 1.05, '#23252d', 3.71, y + 1.17, 0);
-  }
+  // ---------- the house next door, as in Sir Robert's 3D plan ----------
+  out.userData.windows = buildSecondHouse(out, G, block);
   if (false) {
     const xs = [-34, -14, 13.6, 34], wire = M('#49505f'); for (const x of xs) { cyl(out, 0.05, 0.07, 4.2, '#a9a295', x, G + 2.1, 17.6); box(out, 0.9, 0.06, 0.06, '#8c8577', x, G + 3.9, 17.6); }
     for (let i = 0; i < 3; i++) for (const s of [-0.36, 0.36]) for (let k = 0; k < 10; k++) { const p = (q) => [xs[i] + s + (xs[i + 1] - xs[i]) * q, G + 3.93 - Math.sin(q * Math.PI) * 0.55], [x0, y0] = p(k / 10), [x1, y1] = p((k + 1) / 10), len = Math.hypot(x1 - x0, y1 - y0); cyl(out, 0.008, 0.008, len, wire, (x0 + x1) / 2, (y0 + y1) / 2, 17.6, { rz: Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2, shadow: false }); }

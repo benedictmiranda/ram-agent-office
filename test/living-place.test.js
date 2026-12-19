@@ -64,3 +64,33 @@ test('twenty minutes of life stays out of the walls and nobody jumps', async (t)
   })()`);
   assert.deepEqual({ ...out, moved: out.moved > 100 }, { walls: 0, jumps: 0, kalWalls: 0, kalJumps: 0, moved: true });
 });
+
+// Sir Robert's 3D plan (land plano.stl): his middle house is the right one. In his plan x is ours, and our z (south) is 11.2 minus his y.
+test('the second house is the one in Sir Robert\'s plan: one slope roof, a roof deck with a railing and stair, and a porch with steps', async (t) => {
+  const page = await open(t);
+  const r = await page.eval(`(async () => {
+    // the house on its own, before the lot joins all the meshes together, so its parts can still be told apart
+    const THREE = await import('/vendor/three.module.min.js'), { site } = w, G = -0.36, ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), lot = new THREE.Group();
+    const { buildSecondHouse } = await import('/js/office/second-house.js'); buildSecondHouse(lot, G, () => {});
+    lot.updateMatrixWorld(true);
+    const named = (n) => lot.getObjectByName(n), box = (n) => { const o = named(n); return o && new THREE.Box3().setFromObject(o); };
+    // the height above the ground of the first surface of one part, straight down at a point on the lot
+    const top = (n, x, z) => { const o = named(n); if (!o) return null; ray.set(new THREE.Vector3(x, 20, z), down); const h = ray.intersectObject(o, true)[0]; return h && h.point.y - G; };
+    const b = (n) => { const q = box(n); return q && { x0: q.min.x, x1: q.max.x, z0: q.min.z, z1: q.max.z, y1: q.max.y - G }; };
+    const inside = (x, z) => site.solid.some((s) => x > s[0] && x < s[2] && z > s[1] && z < s[3]);
+    site.night(true); const lit = site.group.userData.windows.emissiveIntensity; site.night(false);
+    return {
+      house: b('second-house'), roofHigh: top('second-roof', 19.7, 0), roofLow: top('second-roof', 23.4, 0), deck: top('second-deck', 17.4, 0.4), porchRoof: top('second-porch-roof', 17.5, 5.7),
+      step1: top('second-steps', 17.5, 7.0), platform: top('second-porch-floor', 17.5, 5.3), rail: b('second-rail'), treads: named('second-stair')?.children.length ?? 0, stair: b('second-stair'),
+      blockedFront: inside(19.8, 6.6), blockedBack: inside(19.8, -5.0), lit, dark: site.group.userData.windows.emissiveIntensity,
+    };
+  })()`);
+  const near = (v, want, tol, what) => assert.ok(v !== null && Math.abs(v - want) <= tol, what + ': ' + v + ' should be about ' + want);
+  assert.ok(r.house, 'the house is one named part');
+  near(r.house.x0, 15.7, 0.3, 'west edge of the roof over the porch'); near(r.house.x1, 23.95, 0.3, 'east edge of the big roof'); near(r.house.z0, -5.8, 0.4, 'back of the house'); near(r.house.z1, 7.3, 0.4, 'front of the porch'); near(r.house.y1, 4.75, 0.35, 'the highest edge of the roof');
+  near(r.roofHigh, 4.45, 0.2, 'the roof, west side, is the high side'); near(r.roofLow, 3.4, 0.25, 'the roof, east side, is the low side');
+  near(r.deck, 3.0, 0.2, 'the roof deck on the west half'); near(r.porchRoof, 2.75, 0.2, 'the porch roof'); near(r.platform, 0.45, 0.1, 'the porch floor'); assert.ok(r.step1 >= 0.1 && r.step1 <= 0.35, 'a lower step in front: ' + r.step1);
+  near(r.rail.y1, 4.0, 0.2, 'the top of the deck railing'); assert.ok(r.treads >= 9, 'the stair has real treads: ' + r.treads); assert.ok(r.stair.y1 > 2.6 && r.stair.y1 < 3.3, 'the stair reaches the deck: ' + r.stair.y1);
+  assert.ok(r.blockedFront && r.blockedBack, 'nobody can walk through the house, front or back');
+  assert.ok(r.lit > 0.5 && r.dark === 0, 'the windows glow at night and not by day');
+});

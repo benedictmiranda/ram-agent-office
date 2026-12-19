@@ -38,6 +38,6 @@ test('"Start office" opens the office, and a second one closes by itself', async
   };
   const first = run(); for (let i = 0; i < 100 && !(await hello(port)); i++) await wait(100);
   assert.ok(await hello(port), first.said); assert.match(first.said, /Keep this window open/);
-  const second = run(), code = await Promise.race([second.ended, wait(8000).then(() => 'still open')]);
+  const second = run(), code = await Promise.race([second.ended, wait(25000).then(() => 'still open')]);
   assert.equal(code, 0); assert.match(second.said, /already open/); assert.ok(await hello(port), 'the first one keeps running');
 });

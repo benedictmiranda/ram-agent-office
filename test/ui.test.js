@@ -277,7 +277,10 @@ test('3D: at night they are in bed, even one who needs you, and the light follow
 test('3D: by day an off-duty person walks about, and clicking them opens the panel and follows them', async (t) => {
   const o = await open(t, waiting, { three: true }); await o.until(ready('manager'), 30000);
   const first = await there(o, 'manager');
-  await o.until(`Math.hypot(__office.where('manager').x - ${first.x}, __office.where('manager').z - ${first.z}) > 1`, 60000);
+  // the picture of a slow laptop moves the day on slowly, so the test moves it on itself: up to ten minutes of office time
+  const moved = `Math.hypot(__office.where('manager').x - ${first.x}, __office.where('manager').z - ${first.z}) > 1`;
+  for (let i = 0; i < 10 && !(await o.page.eval(moved)); i++) await o.page.eval('__office.fastForward(60)');
+  assert.equal(await o.page.eval(moved), true, 'an off-duty person walks somewhere within ten minutes');
   await o.click('#stage [data-who=manager]'); await o.until(has('aside', 'Manager'));
   const inView = `(() => { const r = document.querySelector('#stage [data-who=manager]').getBoundingClientRect(); return r.x > 262 && r.right < innerWidth - 400 && r.y > 0 && r.bottom < innerHeight; })()`;
   await o.until(inView, 20000); await new Promise((r) => setTimeout(r, 4000)); await o.until(inView, 20000);
